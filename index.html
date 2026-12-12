@@ -221,6 +221,13 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 
 /* ---------- mock places around Tanta ---------- */
 var TANTA_CENTER = {lat:30.7920, lng:30.9940};
+var EGY = {minLat:22.0, maxLat:31.75, minLng:24.6, maxLng:36.95};
+function inEgypt(lat, lng){
+  return lat >= EGY.minLat && lat <= EGY.maxLat && lng >= EGY.minLng && lng <= EGY.maxLng;
+}
+function clampEgypt(lat, lng){
+  return {lat: Math.min(EGY.maxLat, Math.max(EGY.minLat, lat)), lng: Math.min(EGY.maxLng, Math.max(EGY.minLng, lng))};
+}
 var PICKUP = {lat:30.7920, lng:30.9940, name:"شارع البحر", sub:"أمام كافيه النيل", driverStart:{lat:30.7995, lng:30.9850}};
 var GEO = {status:"pending"};   // pending | ok | denied
 /* prices are mock, but they scale with the real distance of the trip */
@@ -302,10 +309,19 @@ function pointAt(pts, t){
   return {lat:a.lat + (b.lat-a.lat)*k, lng:a.lng + (b.lng-a.lng)*k};
 }
 function initMap(){
-  map = L.map("map", {zoomControl:false, attributionControl:true, preferCanvas:true}).setView([PICKUP.lat, PICKUP.lng], 14);
+  map = L.map("map", {
+    zoomControl:false, attributionControl:true, preferCanvas:true,
+    maxBounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]],
+    maxBoundsViscosity:1.0, minZoom:6, worldCopyJump:false
+  }).setView([PICKUP.lat, PICKUP.lng], 14);
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-    maxZoom:18,
+    maxZoom:18, noWrap:true, bounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]],
     attribution:'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+  }).addTo(map);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
+    maxZoom:19, minZoom:6, noWrap:true, subdomains:"abcd",
+    bounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]],
+    attribution:'&copy; OpenStreetMap contributors &copy; CARTO'
   }).addTo(map);
   pickupMarker = L.marker([PICKUP.lat, PICKUP.lng], {icon:L.divIcon({className:"", html:'<div class="dot-pin"></div>', iconSize:[16,16], iconAnchor:[8,8]})}).addTo(map);
   carMarker = L.marker([PICKUP.driverStart.lat, PICKUP.driverStart.lng], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
@@ -359,6 +375,8 @@ function reverseInto(lat, lng, zoom){
     .then(function(r){ return r.json(); })
     .then(function(x){
       if(!x || !S.dest) return;
+      var cc = x.address && x.address.country_code;
+      if(cc && String(cc).toLowerCase() !== "eg") return;
       var addr = addrLine(x.address);
       var full = String(x.display_name||"");
       S.dest.addr = addr || full || "مفيش عنوان تفصيلي هنا";
@@ -449,6 +467,10 @@ function askGeo(){
   render();
   navigator.geolocation.getCurrentPosition(function(pos){
     var la = pos.coords.latitude, lo = pos.coords.longitude;
+    if(!inEgypt(la, lo)){
+      geoDenied("موقعك بره مصر. النسخة دي شغالة على خريطة مصر بس، فبنستخدم مركز طنطا كنقطة انطلاق.");
+      return;
+    }
     GEO.status = "ok";
     S.geoNote = "";
     setPickup(la, lo, "موقعك الحالي", "النقطة اللي اتحددت من الـ GPS");
@@ -822,12 +844,14 @@ function doSearch(q, retry){
   if(qAbort){ try{ qAbort.abort(); }catch(err){} }
   qAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
   if(!S.search.results.length){ S.search.msg = "بندور على «"+q+"»…"; S.search.err = false; renderResults(); }
-  var url = NOMI + "/search?format=jsonv2&limit=10&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
+  var url = NOMI + "/search?format=jsonv2&limit=10&accept-language=ar&addressdetails=1&dedupe=1&countrycodes=eg&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
   fetch(url, {headers:{Accept:"application/json"}, signal: qAbort ? qAbort.signal : undefined})
     .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
     .then(function(list){
       if(!Array.isArray(list)) throw new Error("bad payload");
-      S.search.results = list.map(function(x){
+      S.search.results = list.filter(function(x){
+        return inEgypt(Number(x.lat), Number(x.lon));
+      }).map(function(x){
         var la = Number(x.lat), lo = Number(x.lon);
         var addr = addrLine(x.address);
         var full = String(x.display_name||"").slice(0,160);
@@ -850,6 +874,18 @@ function doSearch(q, retry){
         doSearch(words.slice(0, -1).join(" "), true);
         return;
       }
+      if(!S.search.results.length && !S.search.photon){
+        S.search.photon = true;
+        S.search.msg = "بندور في مصدر تاني…";
+        renderResults();
+        photonSearch(q, function(rows){
+          S.search.photon = false;
+          if(rows.length){ S.search.results = rows; S.search.err = false; S.search.msg = ""; }
+          else S.search.msg = "مفيش نتايج للاسم ده. جرّب اسم تاني، أو دوس على الخريطة تحدد المكان بنفسك.";
+          renderResults();
+        });
+        return;
+      }
       S.search.msg = S.search.results.length ? "" : "مفيش نتايج للاسم ده. جرّب اسم تاني، أو دوس على الخريطة تحدد المكان بنفسك.";
       renderResults();
     })
@@ -862,6 +898,35 @@ function doSearch(q, retry){
     });
 }
 
+function photonSearch(q, done){
+  var url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(q) + "&lang=ar&limit=10&lat=" + PICKUP.lat + "&lon=" + PICKUP.lng;
+  fetch(url, {headers:{Accept:"application/json"}})
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(j){
+      var feats = (j && j.features) || [];
+      var rows = feats.filter(function(f){
+        var c = f.geometry && f.geometry.coordinates;
+        return c && inEgypt(Number(c[1]), Number(c[0]));
+      }).map(function(f){
+        var c = f.geometry.coordinates, la = Number(c[1]), lo = Number(c[0]);
+        var p = f.properties || {};
+        var line = [p.street || p.name, p.district || p.locality, p.city || p.county, p.state, p.postcode]
+          .filter(function(v, i, arr){ return v && arr.indexOf(v) === i; }).join(" · ");
+        return {
+          name: String(p.name || p.street || line.split(" · ")[0] || "مكان"),
+          addr: line || String(p.name || ""),
+          full: String(p.name || p.street || "") + (p.city ? ", " + p.city : ""),
+          coords: coordText(la, lo),
+          lat: la, lng: lo,
+          km: tripKm(PICKUP, {lat:la, lng:lo})
+        };
+      }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; })
+        .sort(function(a, b){ return a.km - b.km; });
+      done(rows);
+    })
+    .catch(function(){ done([]); });
+}
+
 function queueSearch(q){
   clearTimeout(qTimer);
   var wait = Math.max(0, 1100 - (Date.now() - qLastAt));
@@ -871,6 +936,7 @@ function queueSearch(q){
 function mapTap(lat, lng){
   if(S.role !== "rider") return;
   if(S.phase !== "idle" && S.phase !== "options") return;
+  var c = clampEgypt(lat, lng); lat = c.lat; lng = c.lng;
   setDest({id:"map", name:"بنحدد العنوان…", addr:"بنحدد العنوان…", coords:coordText(lat,lng), lat:lat, lng:lng});
   reverseInto(lat, lng, 18);
 }
