@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>وَصلة — نموذج أولي لتطبيق مشاوير</title>
+<meta name="description" content="نموذج أولي لتطبيق طلب مشاوير: شاشة راكب وشاشة سائق، بيانات وهمية بالكامل.">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="وَصلة">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#0b0f14; --panel:#11171f; --panel-2:#161e28; --line:#243040;
+  --text:#eef3f8; --muted:#8d9aab; --muted-2:#5f6c7d;
+  --mint:#2ee6a8; --mint-dim:#127a5c; --amber:#f5b942; --rose:#ff7a7a;
+  --radius:18px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:Cairo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+
+/* map */
+#map{position:fixed;inset:0;background:#0d1319;z-index:0}
+.leaflet-container{background:#0d1319;font-family:Cairo,sans-serif}
+.leaflet-control-attribution{background:rgba(11,15,20,.7)!important;color:#6b7887!important;font-size:9px!important;direction:ltr}
+.leaflet-control-attribution a{color:#8d9aab!important}
+.car-pin{width:38px;height:38px;border-radius:50%;background:var(--mint);color:#07120d;display:grid;place-items:center;box-shadow:0 0 0 6px rgba(46,230,168,.16),0 6px 14px rgba(0,0,0,.5)}
+.dot-pin{width:16px;height:16px;border-radius:50%;background:#eef3f8;box-shadow:0 0 0 5px rgba(238,243,248,.18),0 2px 6px rgba(0,0,0,.5)}
+.flag-pin{width:34px;height:34px;border-radius:50%;background:var(--panel-2);border:1px solid var(--mint-dim);color:var(--mint);display:grid;place-items:center}
+
+/* shell */
+.top{position:fixed;top:0;left:0;right:0;z-index:20;padding:10px 14px 0;display:flex;align-items:center;gap:10px;justify-content:space-between;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:8px;background:rgba(17,23,31,.92);border:1px solid var(--line);border-radius:14px;padding:7px 12px;backdrop-filter:blur(10px)}
+.brand b{font-size:16px;font-weight:800;letter-spacing:.01em}
+.brand span{font-size:9px;letter-spacing:.22em;color:var(--muted);font-weight:700}
+.roles{display:flex;gap:4px;background:rgba(17,23,31,.92);border:1px solid var(--line);border-radius:14px;padding:4px;backdrop-filter:blur(10px)}
+.roles button{font-size:12.5px;font-weight:700;padding:6px 13px;border-radius:10px;color:var(--muted);transition:.15s}
+.roles button.on{background:var(--mint);color:#07120d}
+
+/* sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:15;background:linear-gradient(180deg,rgba(17,23,31,.98),#0f151d 40%);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));max-height:66vh;overflow-y:auto;box-shadow:0 -18px 40px rgba(0,0,0,.55)}
+.grab{width:44px;height:4px;border-radius:4px;background:#2b3646;margin:2px auto 12px}
+.proto{display:flex;align-items:center;gap:8px;background:rgba(245,185,66,.1);border:1px solid rgba(245,185,66,.35);color:var(--amber);border-radius:11px;padding:7px 11px;font-size:11.5px;font-weight:700;margin-bottom:12px}
+.proto i{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:0 0 auto}
+h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
+.sub{font-size:12.5px;color:var(--muted);line-height:1.6}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sect{margin-top:14px}
+.sect-h{font-size:11px;letter-spacing:.14em;color:var(--muted-2);font-weight:700;margin-bottom:9px}
+
+/* destination list */
+.dests{display:grid;gap:9px;margin-top:12px}
+.dest{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:15px;padding:12px 13px;text-align:right;transition:.15s}
+.dest:active{transform:scale(.99);border-color:var(--mint-dim)}
+.dest .ic{width:34px;height:34px;border-radius:11px;background:#1d2734;color:#a9b6c6;display:grid;place-items:center;flex:0 0 auto}
+.dest b{display:block;font-size:13.5px;font-weight:700}
+.dest small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+/* ride options */
+.opt{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:15px;padding:12px 13px;width:100%;text-align:right;margin-bottom:9px;transition:.15s}
+.opt.on{border-color:var(--mint);background:rgba(46,230,168,.07)}
+.opt .ic{width:38px;height:38px;border-radius:12px;background:#1d2734;color:#a9b6c6;display:grid;place-items:center;flex:0 0 auto}
+.opt b{font-size:13.5px}
+.opt small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.opt .price{font-size:14px;font-weight:800;margin-inline-start:auto;white-space:nowrap}
+.opt .price span{font-size:10px;color:var(--muted);font-weight:600}
+
+/* buttons */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border-radius:14px;padding:14px;font-size:14.5px;font-weight:800;transition:.15s}
+.btn-mint{background:var(--mint);color:#07120d}
+.btn-mint:disabled{opacity:.35}
+.btn-ghost{background:var(--panel-2);border:1px solid var(--line);color:var(--text)}
+.btn-rose{background:rgba(255,122,122,.12);border:1px solid rgba(255,122,122,.4);color:var(--rose)}
+.btns{display:grid;gap:9px;margin-top:14px}
+.btns.two{grid-template-columns:1fr 1fr}
+
+/* searching */
+.spin{width:54px;height:54px;border-radius:50%;border:3px solid #22303f;border-top-color:var(--mint);animation:spin 1s linear infinite;margin:14px auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.center{text-align:center}
+
+/* driver card */
+.dcard{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:12px}
+.avatar{width:46px;height:46px;border-radius:14px;background:linear-gradient(140deg,#1f6b55,#123a2f);display:grid;place-items:center;font-weight:800;font-size:16px;color:#d9fff2;flex:0 0 auto}
+.dcard b{font-size:14px;display:block}
+.dcard small{font-size:11.5px;color:var(--muted);display:block;margin-top:2px}
+.plate{font-family:ui-monospace,monospace;font-size:11px;background:#0d141c;border:1px solid var(--line);border-radius:7px;padding:3px 7px;letter-spacing:.06em;direction:ltr}
+.stars{color:var(--amber);font-size:11.5px;font-weight:700}
+
+/* progress */
+.bar{height:8px;border-radius:8px;background:#1b2431;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),#7af0c9);border-radius:8px;transition:width .35s linear}
+.eta{display:flex;align-items:center;justify-content:space-between;margin-top:9px;font-size:12px;color:var(--muted)}
+.eta b{color:var(--text);font-size:13px}
+
+/* request card (driver) */
+.req{border:1px solid var(--mint-dim);background:linear-gradient(180deg,rgba(46,230,168,.1),rgba(46,230,168,.03));border-radius:18px;padding:14px;margin-top:12px}
+.req-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.req-top .tag{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:#07120d;background:var(--mint);border-radius:7px;padding:4px 8px}
+.req-top .fare{font-size:19px;font-weight:800}
+.req-top .fare span{font-size:11px;color:var(--muted);font-weight:600}
+.legs{display:grid;gap:10px;margin:12px 0 2px}
+.leg{display:flex;gap:10px;align-items:flex-start}
+.leg .dot{width:10px;height:10px;border-radius:50%;margin-top:5px;flex:0 0 auto}
+.leg .dot.a{background:#eef3f8}
+.leg .dot.b{background:var(--mint)}
+.leg b{font-size:12.5px;display:block}
+.leg small{font-size:11px;color:var(--muted)}
+.meta{display:flex;gap:14px;margin-top:12px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.meta span b{color:var(--text)}
+
+/* toggle */
+.tog{display:flex;align-items:center;justify-content:space-between;background:var(--panel-2);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-top:12px}
+.tog b{font-size:13.5px}
+.tog small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.switch{width:52px;height:30px;border-radius:30px;background:#233040;position:relative;transition:.2s;flex:0 0 auto}
+.switch.on{background:var(--mint)}
+.switch i{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#eef3f8;transition:.2s}
+.switch.on i{right:25px;background:#07120d}
+
+/* fare / rating */
+.fare-box{background:var(--panel-2);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.fare-line{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);padding:5px 0}
+.fare-line b{color:var(--text)}
+.fare-total{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:11px;border-top:1px solid var(--line);font-size:14px;font-weight:800}
+.fare-total span:last-child{font-size:20px;color:var(--mint)}
+.rate{display:flex;justify-content:center;gap:10px;margin:14px 0 2px;color:#2b3646}
+.rate button{line-height:0;color:#2b3646;transition:.12s}
+.rate button.on{color:var(--amber);transform:scale(1.06)}
+.note{font-size:11px;color:var(--muted-2);text-align:center;margin-top:12px;line-height:1.6}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--mint);background:rgba(46,230,168,.1);border:1px solid var(--mint-dim);border-radius:999px;padding:4px 10px}
+.pill.off{color:var(--muted);background:#151d26;border-color:var(--line)}
+.earn{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.earn div{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:12px}
+.earn small{display:block;font-size:10.5px;color:var(--muted);margin-bottom:4px}
+.earn b{font-size:18px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <div class="brand"><b>وَصلة</b><span>WASLA</span></div>
+  <div class="roles" id="roles">
+    <button type="button" data-role="rider" class="on">راكب</button>
+    <button type="button" data-role="driver">سائق</button>
+  </div>
+</div>
+
+<section class="sheet" id="sheet"><div class="grab"></div><div id="sheet-body"></div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ============================================================
+   وَصلة — ride-hailing prototype
+   Everything is mock: invented drivers, trips, prices. No accounts,
+   no payments, no API keys, no network calls except map tiles.
+   ============================================================ */
+
+/* ---------- mock places around Tanta ---------- */
+var PICKUP = {lat:30.7920, lng:30.9940, name:"شارع البحر", sub:"أمام كافيه النيل"};
+var DESTS = [
+  {id:"uni",  name:"جامعة طنطا",        sub:"البوابة الرئيسية", lat:30.7958, lng:30.9995, icon:"grad", dist:"3.4 كم"},
+  {id:"hosp", name:"المستشفى الجامعي",   sub:"شارع الجيش",       lat:30.7891, lng:31.0082, icon:"hosp", dist:"4.1 كم"},
+  {id:"mall", name:"طنطا مول",           sub:"ميدان المحطة",     lat:30.7824, lng:31.0056, icon:"mall", dist:"5.2 كم"},
+  {id:"stn",  name:"محطة القطار",        sub:"شارع الجيش",       lat:30.7903, lng:30.9991, icon:"train", dist:"2.6 كم"}
+];
+var OPTIONS = [
+  {id:"eco",   name:"اقتصادي", sub:"أرخص سعر · 3 دقايق",  icon:"car", price:28},
+  {id:"comf",  name:"مريح",    sub:"عربية أوسع · 5 دقايق", icon:"car", price:42},
+  {id:"prime", name:"مميز",    sub:"عربية فخمة · 7 دقايق", icon:"car", price:65}
+];
+var DRIVER = {name:"محمود عبد الله", car:"تويوتا كورولا 2019 · رمادي", plate:"ط ن 4821", rating:"4.9", trips:"1,284 مشوار"};
+var RIDER = {name:"عميل قريب", rating:"4.8"};
+
+
+/* ---------- icons ---------- */
+var ICONS = {
+  car:'<path d="M4 15h16"/><path d="M5.5 15l1.3-5.1A2.2 2.2 0 0 1 8.9 8.2h6.2a2.2 2.2 0 0 1 2.1 1.7L18.5 15"/><path d="M4 15v3h2.2M20 15v3h-2.2"/><circle cx="8" cy="17.6" r="1.5"/><circle cx="16" cy="17.6" r="1.5"/>',
+  carBig:'<path d="M4 15h16"/><path d="M5.5 15l1.3-5.1A2.2 2.2 0 0 1 8.9 8.2h6.2a2.2 2.2 0 0 1 2.1 1.7L18.5 15"/><path d="M4 15v3h2.2M20 15v3h-2.2"/><circle cx="8" cy="17.6" r="1.5"/><circle cx="16" cy="17.6" r="1.5"/>',
+  hosp:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  mall:'<path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9.5 8V6.6a2.5 2.5 0 0 1 5 0V8"/>',
+  train:'<rect x="6" y="3.5" width="12" height="12" rx="3"/><path d="M6 10.5h12"/><path d="M9.5 19.5l1.4-4M14.5 19.5l-1.4-4"/>',
+  grad:'<path d="M3 9.2l9-4 9 4-9 4-9-4Z"/><path d="M7 11.2v3.9c0 1.4 10 1.4 10 0v-3.9"/>',
+  flag:'<path d="M6 21V4"/><path d="M6 4.5h9L13.6 8 15 11.5H6"/>',
+  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/>'
+};
+function ico(name, size){
+  return '<svg viewBox="0 0 24 24" width="'+(size||18)+'" height="'+(size||18)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+ICONS[name]+'</svg>';
+}
+
+/* ---------- state ---------- */
+var S = {
+  role:"rider",
+  phase:"idle",          // idle | options | searching | arriving | arrived | intrip | done
+  dest:null, option:null,
+  driverOnline:false,
+  request:null,          // {price, dest, id}
+  progress:0,            // 0..1 of the current leg
+  legStart:0,
+  rating:0,
+  earnings:{today:145, trips:5},
+  lastFare:0,
+  notice:""
+};
+
+/* ---------- map ---------- */
+var map, carMarker, pickupMarker, destMarker, routeLine;
+var TANTA = [30.7895, 30.9990];
+
+function routePoints(a, b){
+  // an L shaped "street" path between two points
+  var mid1 = {lat:a.lat, lng:(a.lng + b.lng)/2};
+  var mid2 = {lat:b.lat, lng:(a.lng + b.lng)/2};
+  return [a, mid1, mid2, b];
+}
+function legPoints(){
+  if(!S.dest) return routePoints(PICKUP, PICKUP);
+  if(S.phase==="arriving" || S.phase==="arrived"){
+    var start = {lat:PICKUP.lat+0.0075, lng:PICKUP.lng-0.0090};
+    return routePoints(start, PICKUP);
+  }
+  return routePoints(PICKUP, S.dest);
+}
+function pointAt(pts, t){
+  t = Math.max(0, Math.min(1, t));
+  var segs = pts.length - 1;
+  var f = t * segs, i = Math.min(segs - 1, Math.floor(f)), k = f - i;
+  var a = pts[i], b = pts[i+1];
+  return {lat:a.lat + (b.lat-a.lat)*k, lng:a.lng + (b.lng-a.lng)*k};
+}
+function initMap(){
+  map = L.map("map", {zoomControl:false, attributionControl:true, preferCanvas:true}).setView(TANTA, 14);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom:18,
+    attribution:'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+  }).addTo(map);
+  pickupMarker = L.marker([PICKUP.lat, PICKUP.lng], {icon:L.divIcon({className:"", html:'<div class="dot-pin"></div>', iconSize:[16,16], iconAnchor:[8,8]})}).addTo(map);
+  carMarker = L.marker([PICKUP.lat+0.0075, PICKUP.lng-0.0090], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
+  drawRoute();
+}
+function drawRoute(){
+  if(routeLine){ map.removeLayer(routeLine); routeLine = null; }
+  if(destMarker){ map.removeLayer(destMarker); destMarker = null; }
+  if(!S.dest) return;
+  var pts = legPoints().map(function(p){ return [p.lat, p.lng]; });
+  routeLine = L.polyline(pts, {color:"#2ee6a8", weight:4, opacity:.75, lineCap:"round"}).addTo(map);
+  destMarker = L.marker([S.dest.lat, S.dest.lng], {icon:L.divIcon({className:"", html:'<div class="flag-pin">'+ico("flag",17)+'</div>', iconSize:[34,34], iconAnchor:[17,17]})}).addTo(map);
+  map.fitBounds(L.latLngBounds(pts).pad(.35), {animate:true});
+}
+function moveCar(t){
+  if(!S.dest) return;
+  var p = pointAt(legPoints(), t);
+  carMarker.setLatLng([p.lat, p.lng]);
+}
+
+/* ---------- helpers ---------- */
+function money(n){ return Number(n).toLocaleString("en-US") + " ج.م"; }
+function el(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+function etaLeft(min){ var m = Math.max(0, Math.round(min)); return m + " دقيقة"; }
+
+/* ---------- timers ---------- */
+var tickTimer=null, searchTimer=null, autoTimer=null;
+function stopTimers(){
+  clearInterval(tickTimer); tickTimer=null;
+  clearTimeout(searchTimer); searchTimer=null;
+  clearTimeout(autoTimer); autoTimer=null;
+}
+function runLeg(seconds, onDone){
+  stopTimers();
+  var start = Date.now();
+  S.progress = 0;
+  tickTimer = setInterval(function(){
+    S.progress = Math.min(1, (Date.now()-start)/(seconds*1000));
+    moveCar(S.progress);
+    render();
+    if(S.progress >= 1){ stopTimers(); if(onDone) onDone(); }
+  }, 400);
+}
+
+/* ---------- actions ---------- */
+function setRole(r){
+  S.role = r;
+  document.querySelectorAll("#roles button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-role")===r); });
+  render();
+}
+function pickDest(id){
+  S.dest = DESTS.filter(function(d){ return d.id===id; })[0];
+  S.option = null;
+  S.phase = "options";
+  drawRoute(); moveCar(0);
+  render();
+}
+function pickOption(id){
+  S.option = OPTIONS.filter(function(o){ return o.id===id; })[0];
+  render();
+}
+function requestRide(){
+  if(!S.dest || !S.option) return;
+  S.phase = "searching";
+  S.request = {price:S.option.price, dest:S.dest, option:S.option};
+  S.progress = 0;
+  render();
+  stopTimers();
+  searchTimer = setTimeout(function(){
+    if(S.phase==="searching") acceptByDriver(true);
+  }, 6000);
+}
+function acceptByDriver(auto){
+  if(!S.request) return;
+  stopTimers();
+  S.phase = "arriving";
+  S.notice = auto ? "" : "";
+  drawRoute();
+  render();
+  runLeg(9, function(){
+    S.phase = "arrived";
+    render();
+    autoTimer = setTimeout(function(){ if(S.phase==="arrived") startTrip(); }, 6000);
+  });
+}
+function rejectRequest(){
+  stopTimers();
+  S.request = null; S.phase = "idle"; S.progress = 0;
+  S.notice = "الطلب اترفض. جرّب تطلب تاني.";
+  render();
+}
+function driverArrived(){ stopTimers(); S.phase = "arrived"; render(); autoTimer = setTimeout(function(){ if(S.phase==="arrived") startTrip(); }, 6000); }
+function startTrip(){
+  stopTimers();
+  S.phase = "intrip"; S.progress = 0;
+  drawRoute(); moveCar(0);
+  render();
+  runLeg(12, function(){ finishTrip(); });
+}
+function finishTrip(){
+  stopTimers();
+  var fare = S.request ? S.request.price : 0;
+  S.phase = "done";
+  S.lastFare = fare;
+  if(S.role==="driver"){ S.earnings.today += fare; S.earnings.trips += 1; }
+  S.progress = 1;
+  moveCar(1);
+  render();
+}
+function rate(n){ S.rating = n; render(); }
+function resetTrip(){
+  stopTimers();
+  S.phase = "idle"; S.dest = null; S.option = null; S.request = null; S.progress = 0; S.rating = 0; S.notice = "";
+  drawRoute(); moveCar(0);
+  map.setView(TANTA, 14, {animate:true});
+  render();
+}
+function toggleOnline(){
+  S.driverOnline = !S.driverOnline;
+  if(!S.driverOnline){ stopTimers(); }
+  render();
+}
+
+/* ---------- render ---------- */
+function protoLine(){
+  return '<div class="proto"><i></i>نموذج أولي · كل البيانات وهمية، مفيش دفع ولا حسابات حقيقية</div>';
+}
+function driverCard(){
+  return '<div class="dcard">'+
+    '<div class="avatar">م</div>'+
+    '<div style="flex:1">'+
+      '<b>'+esc(DRIVER.name)+'</b>'+
+      '<small>'+esc(DRIVER.car)+'</small>'+
+    '</div>'+
+    '<div style="text-align:left">'+
+      '<div class="plate">'+esc(DRIVER.plate)+'</div>'+
+      '<div class="stars" style="margin-top:5px">★ '+esc(DRIVER.rating)+'</div>'+
+    '</div>'+
+  '</div>';
+}
+function progressBlock(label, minutes){
+  var pct = Math.round(S.progress*100);
+  var left = Math.max(0, minutes*(1-S.progress));
+  return '<div class="bar"><i style="width:'+pct+'%"></i></div>'+
+    '<div class="eta"><span>'+esc(label)+'</span><b>'+etaLeft(left)+'</b></div>';
+}
+
+function renderRider(){
+  var h = protoLine();
+  if(S.phase==="idle"){
+    h += '<h2>إلى أين؟</h2><p class="sub">اختار مشوارك من الأماكن اللي تحت، وشوف السعر قبل ما تطلب.</p>';
+    h += '<div class="dests">';
+    DESTS.forEach(function(d){
+      h += '<button type="button" class="dest" data-act="dest" data-id="'+d.id+'">'+
+        '<span class="ic">'+ico(d.icon,17)+'</span>'+
+        '<span style="flex:1"><b>'+esc(d.name)+'</b><small>'+esc(d.sub)+' · '+esc(d.dist)+'</small></span>'+
+        '<span style="color:#5f6c7d">‹</span></button>';
+    });
+    h += '</div><p class="note">نموذج أولي: الخريطة حقيقية لكن المشاوير والسواقين والأسعار كلها وهمية.</p>';
+  }
+  else if(S.phase==="options"){
+    h += '<div class="row"><div><h2>'+esc(S.dest.name)+'</h2><p class="sub">'+esc(S.dest.sub)+' · '+esc(S.dest.dist)+' من '+esc(PICKUP.name)+'</p></div>'+
+      '<button type="button" class="pill" data-act="reset">تغيير</button></div>';
+    h += '<div class="sect"><div class="sect-h">اختار العربية</div>';
+    OPTIONS.forEach(function(o){
+      var on = S.option && S.option.id===o.id;
+      h += '<button type="button" class="opt'+(on?" on":"")+'" data-act="option" data-id="'+o.id+'">'+
+        '<span class="ic">'+ico(o.icon,19)+'</span>'+
+        '<span><b>'+esc(o.name)+'</b><small>'+esc(o.sub)+'</small></span>'+
+        '<span class="price">'+money(o.price)+'<span> نقدي</span></span></button>';
+    });
+    h += '</div><div class="btns"><button type="button" class="btn btn-mint" data-act="request"'+(S.option?"":" disabled")+'>اطلب مشوار</button></div>';
+  }
+  else if(S.phase==="searching"){
+    h += '<div class="center"><div class="spin"></div><h2>بندور على أقرب سائق</h2>'+
+      '<p class="sub">المشوار لـ '+esc(S.dest.name)+' · '+money(S.request.price)+'</p></div>'+
+      '<div class="btns"><button type="button" class="btn btn-ghost" data-act="cancel">إلغاء الطلب</button></div>'+
+      '<p class="note">لو حابب تجرب دور السائق: بدّل لـ «سائق» من فوق واستقبل الطلب.</p>';
+  }
+  else if(S.phase==="arriving" || S.phase==="arrived"){
+    h += '<div class="row"><h2>'+(S.phase==="arrived"?"السائق وصل":"السائق في الطريق إليك")+'</h2><span class="pill">'+esc(DRIVER.rating)+' ★</span></div>'+
+      '<p class="sub">'+esc(PICKUP.name)+' · '+esc(PICKUP.sub)+'</p>'+
+      driverCard()+
+      '<div class="sect">'+progressBlock("السائق جاي لنقطة الالتقاء", 3)+'</div>'+
+      '<div class="btns"><button type="button" class="btn btn-rose" data-act="cancel">إلغاء المشوار</button></div>';
+  }
+  else if(S.phase==="intrip"){
+    h += '<div class="row"><h2>في الطريق</h2><span class="pill">'+money(S.request.price)+'</span></div>'+
+      '<p class="sub">رايح لـ '+esc(S.dest.name)+' · '+esc(S.dest.sub)+'</p>'+
+      driverCard()+
+      '<div class="sect">'+progressBlock("فاضل على الوصول", 8)+'</div>'+
+      '<p class="note">السعر نهائي ومفيش دفع في النموذج الأولي — الحساب وهمي.</p>';
+  }
+  else if(S.phase==="done"){
+    h += '<div class="center"><div class="pill" style="margin-bottom:10px">وصلت بأمان</div></div>'+
+      '<h2>وصلت لـ '+esc(S.dest.name)+'</h2>'+
+      '<div class="fare-box">'+
+        '<div class="fare-line"><span>المشوار ('+esc(S.request.option.name)+')</span><b>'+money(S.lastFare)+'</b></div>'+
+        '<div class="fare-line"><span>طريقة الدفع</span><b>نقدي للسائق</b></div>'+
+        '<div class="fare-total"><span>الإجمالي</span><span>'+money(S.lastFare)+'</span></div>'+
+      '</div>'+
+      '<div class="sect"><div class="sect-h" style="text-align:center">قيّم السائق</div>'+
+      '<div class="rate">'+[1,2,3,4,5].map(function(n){ return '<button type="button" data-act="rate" data-n="'+n+'" class="'+(S.rating>=n?"on":"")+'">★</button>'; }).join("")+'</div></div>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="reset">مشوار جديد</button></div>'+
+      '<p class="note">ده نموذج أولي: مفيش دفع ولا حساب، والتقييم مش محفوظ.</p>';
+  }
+  return h;
+}
+
+function renderDriver(){
+  var h = protoLine();
+  if(!S.driverOnline){
+    h += '<h2>أنت مش متصل</h2><p class="sub">اتصل عشان الطلبات توصلك وتقدر تقبلها.</p>'+
+      '<div class="tog"><div><b>الحالة</b><small>غير متصل</small></div><div class="switch" data-act="online"><i></i></div></div>'+
+      '<div class="earn"><div><small>أرباح النهارده</small><b>'+money(S.earnings.today)+'</b></div><div><small>عدد المشاوير</small><b class="num">'+S.earnings.trips+'</b></div></div>';
+    return h;
+  }
+  if(S.phase==="searching" && S.request){
+    var req = S.request;
+    h += '<div class="row"><h2>طلب جديد</h2><span class="pill">قريب منك</span></div>'+
+      '<div class="req">'+
+        '<div class="req-top"><span class="tag">طلب مشوار</span><span class="fare">'+money(req.price)+' <span>نقدي</span></span></div>'+
+        '<div class="legs">'+
+          '<div class="leg"><span class="dot a"></span><div><b>'+esc(PICKUP.name)+'</b><small>'+esc(PICKUP.sub)+'</small></div></div>'+
+          '<div class="leg"><span class="dot b"></span><div><b>'+esc(req.dest.name)+'</b><small>'+esc(req.dest.sub)+'</small></div></div>'+
+        '</div>'+
+        '<div class="meta"><span>المسافة <b>'+esc(req.dest.dist)+'</b></span><span>العميل <b>'+esc(RIDER.name)+'</b></span><span>التقييم <b>'+esc(RIDER.rating)+' ★</b></span></div>'+
+      '</div>'+
+      '<div class="btns two"><button type="button" class="btn btn-mint" data-act="accept">قبول</button>'+
+      '<button type="button" class="btn btn-rose" data-act="reject">رفض</button></div>'+
+      '<p class="note">العميل مستني ردك. لو مرّت 20 ثانية من غير رد، الطلب بيروح لغيره.</p>';
+    return h;
+  }
+  if(S.phase==="arriving"){
+    h += '<div class="row"><h2>روح لنقطة الالتقاء</h2><span class="pill">'+money(S.request.price)+'</span></div>'+
+      '<p class="sub">'+esc(PICKUP.name)+' · '+esc(PICKUP.sub)+'</p>'+
+      '<div class="sect">'+progressBlock("فاضل على العميل", 3)+'</div>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="arrived">وصلت للعميل</button></div>';
+  }
+  else if(S.phase==="arrived"){
+    h += '<div class="row"><h2>العميل في العربية</h2><span class="pill">'+money(S.request.price)+'</span></div>'+
+      '<p class="sub">الوجهة: '+esc(S.dest.name)+' · '+esc(S.dest.sub)+'</p>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="start">ابدأ الرحلة</button></div>';
+  }
+  else if(S.phase==="intrip"){
+    h += '<div class="row"><h2>في الرحلة</h2><span class="pill">'+money(S.request.price)+'</span></div>'+
+      '<p class="sub">رايح لـ '+esc(S.dest.name)+'</p>'+
+      '<div class="sect">'+progressBlock("فاضل على الوصول", 8)+'</div>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="finish">إنهاء الرحلة</button></div>';
+  }
+  else if(S.phase==="done"){
+    h += '<div class="center"><div class="pill" style="margin-bottom:10px">الرحلة خلصت</div></div>'+
+      '<h2>كسبت '+money(S.lastFare)+'</h2>'+
+      '<p class="sub">العميل دفع نقدي · '+esc(S.dest.name)+'</p>'+
+      '<div class="earn"><div><small>أرباح النهارده</small><b>'+money(S.earnings.today)+'</b></div><div><small>عدد المشاوير</small><b class="num">'+S.earnings.trips+'</b></div></div>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="reset">استنى الطلب الجاي</button></div>'+
+      '<p class="note">أرباح وهمية في نموذج أولي — مفيش تحويل فلوس حقيقي.</p>';
+  }
+  else {
+    h += '<div class="row"><h2>مستعد للطلبات</h2><span class="pill">متصل</span></div>'+
+      '<p class="sub">استنى لما طلب يوصلك. المشاوير اللي جاية هتظهر هنا.</p>'+
+      '<div class="tog"><div><b>الحالة</b><small>متصل · بتستقبل طلبات</small></div><div class="switch on" data-act="online"><i></i></div></div>'+
+      '<div class="earn"><div><small>أرباح النهارده</small><b>'+money(S.earnings.today)+'</b></div><div><small>عدد المشاوير</small><b class="num">'+S.earnings.trips+'</b></div></div>'+
+      (S.notice ? '<p class="note">'+esc(S.notice)+'</p>' : '<p class="note">بدّل لـ «راكب» واطلب مشوار، هتلاقي الطلب هنا فورًا.</p>');
+  }
+  return h;
+}
+
+function render(){
+  var body = el("sheet-body");
+  body.innerHTML = S.role==="rider" ? renderRider() : renderDriver();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", function(e){
+  var t = e.target.closest("[data-role]");
+  if(t){ setRole(t.getAttribute("data-role")); return; }
+  var b = e.target.closest("[data-act]");
+  if(!b) return;
+  var act = b.getAttribute("data-act");
+  if(act==="dest") pickDest(b.getAttribute("data-id"));
+  else if(act==="option") pickOption(b.getAttribute("data-id"));
+  else if(act==="request") requestRide();
+  else if(act==="cancel"){ resetTrip(); S.notice=""; }
+  else if(act==="online") toggleOnline();
+  else if(act==="accept"){ if(S.phase==="searching") acceptByDriver(false); }
+  else if(act==="reject") rejectRequest();
+  else if(act==="arrived") driverArrived();
+  else if(act==="start") startTrip();
+  else if(act==="finish") finishTrip();
+  else if(act==="reset"){ var keep = S.earnings; resetTrip(); S.earnings = keep; S.role = (S.role==="driver")?"driver":"rider"; render(); }
+  else if(act==="rate") rate(Number(b.getAttribute("data-n")));
+});
+
+/* ---------- boot ---------- */
+initMap();
+render();
+if("serviceWorker" in navigator && location.protocol==="https:"){
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+}
+</script>
+</body>
+</html>
