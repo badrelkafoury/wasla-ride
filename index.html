@@ -30,6 +30,16 @@ body{background:var(--bg);color:var(--text);font-family:Cairo,system-ui,-apple-s
 button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
 .num{font-variant-numeric:tabular-nums}
 
+/* splash */
+#splash{position:fixed;inset:0;z-index:80;background:radial-gradient(120% 80% at 50% 0%,#14202b 0%,#0b0f14 55%,#080b10 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:opacity .4s ease,visibility .4s ease}
+#splash.out{opacity:0;visibility:hidden}
+#splash .mark{font-size:34px;font-weight:800;letter-spacing:.01em;color:var(--text)}
+#splash .latin{font-size:10px;letter-spacing:.34em;color:var(--muted);font-weight:700;margin-bottom:22px}
+#splash .track{width:132px;height:4px;border-radius:4px;background:#1b2431;overflow:hidden}
+#splash .track i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--mint),#7af0c9);animation:load 1.5s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes load{0%{width:8%}60%{width:74%}100%{width:96%}}
+#splash .tip{margin-top:14px;font-size:10.5px;color:var(--muted-2)}
+
 /* map */
 #map{position:fixed;inset:0;background:#0d1319;z-index:0}
 .leaflet-container{background:#0d1319;font-family:Cairo,sans-serif}
@@ -86,6 +96,20 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 .qres .res b{display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qres .res small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{font-size:11px;color:var(--muted-2);text-align:center;margin-top:12px;line-height:1.7}
+.pickup{display:flex;align-items:center;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:11px}
+.pickup .ic{width:30px;height:30px;border-radius:10px;background:#1d2734;color:var(--mint);display:grid;place-items:center;flex:0 0 auto}
+.pickup small{display:block;font-size:10px;color:var(--muted)}
+.pickup b{font-size:12.5px}
+.pays{display:grid;gap:9px;margin-top:9px}
+.pay{display:flex;align-items:center;gap:11px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:11px 12px;text-align:right;width:100%;transition:.15s}
+.pay.on{border-color:var(--mint);background:rgba(46,230,168,.07)}
+.pay .ic{width:32px;height:32px;border-radius:10px;background:#1d2734;color:#a9b6c6;display:grid;place-items:center;flex:0 0 auto}
+.pay.on .ic{color:var(--mint)}
+.pay b{display:block;font-size:12.5px}
+.pay small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+.pay .tick{margin-inline-start:auto;color:var(--mint);font-size:14px;font-weight:800}
+.pnote{font-size:11px;color:var(--amber);background:rgba(245,185,66,.08);border:1px solid rgba(245,185,66,.3);border-radius:12px;padding:9px 11px;margin-top:9px;line-height:1.7;text-align:right}
+.gnote{font-size:11px;color:var(--amber);line-height:1.7;text-align:right;margin-top:9px}
 
 /* ride options */
 .opt{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:15px;padding:12px 13px;width:100%;text-align:right;margin-bottom:9px;transition:.15s}
@@ -169,6 +193,7 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 </style>
 </head>
 <body>
+<div id="splash"><div class="mark">وَصلة</div><div class="latin">WASLA</div><div class="track"><i></i></div><div class="tip">بنجهّز الخريطة…</div></div>
 <div id="map"></div>
 
 <div class="top">
@@ -191,13 +216,9 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
    ============================================================ */
 
 /* ---------- mock places around Tanta ---------- */
-var PICKUP = {lat:30.7920, lng:30.9940, name:"شارع البحر", sub:"أمام كافيه النيل"};
-var DESTS = [
-  {id:"uni",  name:"جامعة طنطا",        sub:"البوابة الرئيسية", lat:30.7958, lng:30.9995, icon:"grad"},
-  {id:"hosp", name:"المستشفى الجامعي",   sub:"شارع الجيش",       lat:30.7891, lng:31.0082, icon:"hosp"},
-  {id:"mall", name:"طنطا مول",           sub:"ميدان المحطة",     lat:30.7824, lng:31.0056, icon:"mall"},
-  {id:"stn",  name:"محطة القطار",        sub:"شارع الجيش",       lat:30.7903, lng:30.9991, icon:"train"}
-];
+var TANTA_CENTER = {lat:30.7920, lng:30.9940};
+var PICKUP = {lat:30.7920, lng:30.9940, name:"شارع البحر", sub:"أمام كافيه النيل", driverStart:{lat:30.7995, lng:30.9850}};
+var GEO = {status:"pending"};   // pending | ok | denied
 /* prices are mock, but they scale with the real distance of the trip */
 var OPTIONS = [
   {id:"eco",   name:"اقتصادي", sub:"أرخص سعر · 3 دقايق",  icon:"car", base:10, rate:8,  min:15},
@@ -219,7 +240,9 @@ var ICONS = {
   flag:'<path d="M6 21V4"/><path d="M6 4.5h9L13.6 8 15 11.5H6"/>',
   star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.6 4.6"/>',
-  pin:'<path d="M12 21s6.5-6.2 6.5-10.6A6.5 6.5 0 0 0 5.5 10.4C5.5 14.8 12 21 12 21Z"/><circle cx="12" cy="10.3" r="2.3"/>'
+  pin:'<path d="M12 21s6.5-6.2 6.5-10.6A6.5 6.5 0 0 0 5.5 10.4C5.5 14.8 12 21 12 21Z"/><circle cx="12" cy="10.3" r="2.3"/>',
+  cash:'<rect x="3" y="7" width="18" height="10" rx="2.5"/><circle cx="12" cy="12" r="2.6"/>',
+  send:'<path d="M20.5 3.5L3.5 10.2l6.4 2.2 2.2 6.4L20.5 3.5Z"/><path d="M9.9 12.4L20.5 3.5"/>'
 };
 function ico(name, size){
   return '<svg viewBox="0 0 24 24" width="'+(size||18)+'" height="'+(size||18)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+ICONS[name]+'</svg>';
@@ -232,6 +255,10 @@ var S = {
   dest:null, option:null,
   km:0, prices:{},
   search:{q:"", results:[], msg:"", err:false},
+  pay:"cash",            // cash | instapay
+  rejected:false,        // driver declined, rider is searching again
+  declined:false,        // this driver just declined, request card hidden
+  geoNote:"",
   driverOnline:false,
   request:null,          // {price, dest, id}
   progress:0,            // 0..1 of the current leg
@@ -244,7 +271,6 @@ var S = {
 
 /* ---------- map ---------- */
 var map, carMarker, pickupMarker, destMarker, routeLine;
-var TANTA = [30.7895, 30.9990];
 
 function routePoints(a, b){
   // an L shaped "street" path between two points
@@ -252,11 +278,15 @@ function routePoints(a, b){
   var mid2 = {lat:b.lat, lng:(a.lng + b.lng)/2};
   return [a, mid1, mid2, b];
 }
+function driverStartFor(p){
+  // a plausible nearby point, ~700 m away from the pickup
+  var d = 0.7/111, ang = 2.35, k = Math.cos(p.lat*Math.PI/180) || 1;
+  return {lat: p.lat + d*Math.cos(ang), lng: p.lng + d*Math.sin(ang)/k};
+}
 function legPoints(){
   if(!S.dest) return routePoints(PICKUP, PICKUP);
   if(S.phase==="arriving" || S.phase==="arrived"){
-    var start = {lat:PICKUP.lat+0.0075, lng:PICKUP.lng-0.0090};
-    return routePoints(start, PICKUP);
+    return routePoints(PICKUP.driverStart || driverStartFor(PICKUP), PICKUP);
   }
   return routePoints(PICKUP, S.dest);
 }
@@ -268,13 +298,13 @@ function pointAt(pts, t){
   return {lat:a.lat + (b.lat-a.lat)*k, lng:a.lng + (b.lng-a.lng)*k};
 }
 function initMap(){
-  map = L.map("map", {zoomControl:false, attributionControl:true, preferCanvas:true}).setView(TANTA, 14);
+  map = L.map("map", {zoomControl:false, attributionControl:true, preferCanvas:true}).setView([PICKUP.lat, PICKUP.lng], 14);
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
     maxZoom:18,
     attribution:'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
   }).addTo(map);
   pickupMarker = L.marker([PICKUP.lat, PICKUP.lng], {icon:L.divIcon({className:"", html:'<div class="dot-pin"></div>', iconSize:[16,16], iconAnchor:[8,8]})}).addTo(map);
-  carMarker = L.marker([PICKUP.lat+0.0075, PICKUP.lng-0.0090], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
+  carMarker = L.marker([PICKUP.driverStart.lat, PICKUP.driverStart.lng], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
   map.on("click", function(e){ mapTap(e.latlng.lat, e.latlng.lng); });
   drawRoute();
 }
@@ -339,6 +369,55 @@ function setRole(r){
   document.querySelectorAll("#roles button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-role")===r); });
   render();
 }
+function setPickup(lat, lng, name, sub){
+  PICKUP.lat = lat; PICKUP.lng = lng;
+  if(name) PICKUP.name = name;
+  if(sub) PICKUP.sub = sub;
+  PICKUP.driverStart = driverStartFor(PICKUP);
+  if(pickupMarker) pickupMarker.setLatLng([lat, lng]);
+  if(carMarker) carMarker.setLatLng([PICKUP.driverStart.lat, PICKUP.driverStart.lng]);
+  if(map) map.setView([lat, lng], 15, {animate:true});
+  if(S.dest){
+    S.km = tripKm(PICKUP, S.dest);
+    S.prices = pricesFor(S.km);
+    S.dest.dist = kmLabel(S.km);
+    drawRoute(); moveCar(0);
+  }
+  render();
+}
+
+function geoDenied(msg){
+  GEO.status = "denied";
+  S.geoNote = msg;
+  render();
+}
+
+function askGeo(){
+  if(!navigator.geolocation){ geoDenied("المتصفح ده مش بيدعم تحديد الموقع"); return; }
+  render();
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var la = pos.coords.latitude, lo = pos.coords.longitude;
+    GEO.status = "ok";
+    S.geoNote = "";
+    setPickup(la, lo, "موقعك الحالي", "النقطة اللي اتحددت من الـ GPS");
+    pickupReverseName(la, lo);
+  }, function(){
+    geoDenied("مقدرناش نعرف موقعك (الصلاحية مرفوضة أو الخدمة مش متاحة). بنستخدم مركز طنطا كنقطة انطلاق افتراضية.");
+  }, {enableHighAccuracy:true, timeout:8000, maximumAge:60000});
+}
+
+function pickupReverseName(lat, lng){
+  var url = NOMI + "/reverse?format=jsonv2&accept-language=ar&zoom=17&lat=" + lat + "&lon=" + lng;
+  fetch(url, {headers:{Accept:"application/json"}})
+    .then(function(r){ return r.json(); })
+    .then(function(x){
+      if(GEO.status !== "ok" || !x) return;
+      var nm = shortName(x);
+      if(nm){ PICKUP.sub = String(x.display_name||nm).slice(0,110); render(); }
+    })
+    .catch(function(){});
+}
+
 function setDest(d){
   if(!d) return;
   S.dest = d;
@@ -349,9 +428,6 @@ function setDest(d){
   S.phase = "options";
   drawRoute(); moveCar(0);
   render();
-}
-function pickDest(id){
-  setDest(DESTS.filter(function(d){ return d.id===id; })[0]);
 }
 function pickOption(id){
   S.option = OPTIONS.filter(function(o){ return o.id===id; })[0];
@@ -369,6 +445,8 @@ function requestRide(){
 function acceptByDriver(){
   if(!S.request) return;
   stopTimers();
+  S.declined = false;
+  S.rejected = false;
   S.phase = "arriving";
   S.notice = "";
   drawRoute();
@@ -379,11 +457,17 @@ function acceptByDriver(){
   });
 }
 function rejectRequest(){
+  if(!S.request) return;
   stopTimers();
-  S.request = null; S.phase = "idle"; S.progress = 0;
-  S.notice = "الطلب اترفض. جرّب تطلب تاني.";
+  /* the rider keeps searching; this driver just stepped away from the request */
+  S.declined = true;
+  S.rejected = true;
+  S.phase = "searching";
+  S.progress = 0;
+  S.notice = "";
   render();
 }
+function redispatch(){ S.declined = false; render(); }
 function driverArrived(){ stopTimers(); S.phase = "arrived"; render(); }
 function startTrip(){
   stopTimers();
@@ -406,8 +490,9 @@ function rate(n){ S.rating = n; render(); }
 function resetTrip(){
   stopTimers();
   S.phase = "idle"; S.dest = null; S.option = null; S.request = null; S.progress = 0; S.rating = 0; S.notice = "";
+  S.rejected = false; S.declined = false;
   drawRoute(); moveCar(0);
-  map.setView(TANTA, 14, {animate:true});
+  map.setView([PICKUP.lat, PICKUP.lng], 15, {animate:true});
   render();
 }
 function toggleOnline(){
@@ -444,18 +529,14 @@ function renderRider(){
   var h = protoLine();
   if(S.phase==="idle"){
     h += '<h2>إلى أين؟</h2><p class="sub">اكتب اسم أي مكان، أو دوس على الخريطة تحدد النقطة بنفسك.</p>';
+    h += '<div class="pickup"><span class="ic">'+ico("pin",15)+'</span><span style="flex:1"><small>الانطلاق من</small><b>'+esc(PICKUP.name)+'</b></span>'+
+      '<button type="button" class="pill" data-act="geo">'+(GEO.status==="ok"?"تحديث موقعي":"استخدم موقعي")+'</button></div>';
+    if(GEO.status==="denied" && S.geoNote) h += '<p class="gnote">'+esc(S.geoNote)+'</p>';
     h += '<div class="searchbox"><span class="ic">'+ico("search",18)+'</span>'+
-      '<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="اكتب اسم المكان… مثال: ميدان الساعة" value="'+esc(S.search.q)+'">'+
+      '<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="ابحث عن أي مكان… مثال: ميدان الساعة طنطا" value="'+esc(S.search.q)+'">'+
       (S.search.q ? '<button type="button" class="pill" data-act="qclear">مسح</button>' : '')+
       '</div><div class="qres" id="qres"></div>';
-    h += '<div class="sect"><div class="sect-h">أماكن محفوظة</div><div class="dests">';
-    DESTS.forEach(function(d){
-      h += '<button type="button" class="dest" data-act="dest" data-id="'+d.id+'">'+
-        '<span class="ic">'+ico(d.icon,17)+'</span>'+
-        '<span style="flex:1"><b>'+esc(d.name)+'</b><small>'+esc(d.sub)+' · '+kmLabel(tripKm(PICKUP,d))+'</small></span>'+
-        '<span style="color:#5f6c7d">‹</span></button>';
-    });
-    h += '</div></div><p class="hint">البحث بيستخدم OpenStreetMap. السعر بيتحسب على المسافة، وكل حاجة تانية في التطبيق وهمية.</p>';
+    h += '<p class="hint">مفيش أماكن جاهزة هنا: اكتب اسم أي مكان في البحث فوق، أو دوس على الخريطة تحدد النقطة بنفسك.<br>البحث بيستخدم OpenStreetMap، والسعر بيتحسب على المسافة.</p>';
   }
   else if(S.phase==="options"){
     h += '<div class="row"><div style="min-width:0"><h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(S.dest.name)+'</h2><p class="sub">'+kmLabel(S.km)+' من '+esc(PICKUP.name)+'</p></div>'+
@@ -466,13 +547,14 @@ function renderRider(){
       h += '<button type="button" class="opt'+(on?" on":"")+'" data-act="option" data-id="'+o.id+'">'+
         '<span class="ic">'+ico(o.icon,19)+'</span>'+
         '<span><b>'+esc(o.name)+'</b><small>'+esc(o.sub)+'</small></span>'+
-        '<span class="price">'+money(S.prices[o.id]||0)+'<span> نقدي</span></span></button>';
+        '<span class="price">'+money(S.prices[o.id]||0)+'</span></button>';
     });
     h += '</div><div class="btns"><button type="button" class="btn btn-mint" data-act="request"'+(S.option?"":" disabled")+'>اطلب مشوار</button></div>';
   }
   else if(S.phase==="searching"){
     h += '<div class="center"><div class="spin"></div><h2>بندور على أقرب سائق</h2>'+
       '<p class="sub">المشوار لـ '+esc(S.dest.name)+' · '+money(S.request.price)+'</p></div>'+
+      (S.rejected ? '<div class="pnote" style="text-align:center">السائق رفض الطلب. بندور على سائق تاني…</div>' : '')+
       '<div class="btns"><button type="button" class="btn btn-ghost" data-act="cancel">إلغاء الطلب</button></div>'+
       '<p class="note">الطلب مستني لحد ما سائق يقبل. بدّل لـ «سائق» من فوق واستقبل الطلب، أو الغيه من تحت.</p>';
   }
@@ -495,8 +577,18 @@ function renderRider(){
       '<h2>وصلت لـ '+esc(S.dest.name)+'</h2>'+
       '<div class="fare-box">'+
         '<div class="fare-line"><span>المشوار ('+esc(S.request.option.name)+')</span><b>'+money(S.lastFare)+'</b></div>'+
-        '<div class="fare-line"><span>طريقة الدفع</span><b>نقدي للسائق</b></div>'+
+        '<div class="fare-line"><span>طريقة الدفع</span><b>'+(S.pay==="instapay"?"إنستاباي":"نقدي للسائق")+'</b></div>'+
         '<div class="fare-total"><span>الإجمالي</span><span>'+money(S.lastFare)+'</span></div>'+
+      '</div>'+
+      '<div class="sect"><div class="sect-h">اختار طريقة الدفع</div><div class="pays">'+
+        '<button type="button" class="pay'+(S.pay==="cash"?" on":"")+'" data-act="pay" data-m="cash">'+
+          '<span class="ic">'+ico("cash",17)+'</span><span><b>نقدي للسائق</b><small>تدفع '+money(S.lastFare)+' كاش في آخر المشوار</small></span>'+
+          (S.pay==="cash"?'<span class="tick">✓</span>':'')+'</button>'+
+        '<button type="button" class="pay'+(S.pay==="instapay"?" on":"")+'" data-act="pay" data-m="instapay">'+
+          '<span class="ic">'+ico("send",17)+'</span><span><b>إنستاباي</b><small>تحويل '+money(S.lastFare)+' · تجريبي</small></span>'+
+          (S.pay==="instapay"?'<span class="tick">✓</span>':'')+'</button>'+
+      '</div>'+
+      (S.pay==="instapay" ? '<div class="pnote">ده نموذج أولي: إنستاباي هنا للعرض بس. مفيش بوابة دفع حقيقية، مفيش بيانات كارت، ومفيش أي فلوس بتتحول.</div>' : '')+
       '</div>'+
       '<div class="sect"><div class="sect-h" style="text-align:center">قيّم السائق</div>'+
       '<div class="rate">'+[1,2,3,4,5].map(function(n){ return '<button type="button" data-act="rate" data-n="'+n+'" class="'+(S.rating>=n?"on":"")+'">★</button>'; }).join("")+'</div></div>'+
@@ -514,11 +606,17 @@ function renderDriver(){
       '<div class="earn"><div><small>أرباح النهارده</small><b>'+money(S.earnings.today)+'</b></div><div><small>عدد المشاوير</small><b class="num">'+S.earnings.trips+'</b></div></div>';
     return h;
   }
+  if(S.phase==="searching" && S.request && S.declined){
+    h += '<div class="row"><h2>رفضت الطلب</h2><span class="pill off">مش مقبول</span></div>'+
+      '<p class="sub">الطلب رجع للراكب وبيدور على سائق تاني. لو عايز تستقبله تاني اضغط تحت.</p>'+
+      '<div class="btns"><button type="button" class="btn btn-mint" data-act="redispatch">اعرض الطلب تاني</button></div>';
+    return h;
+  }
   if(S.phase==="searching" && S.request){
     var req = S.request;
     h += '<div class="row"><h2>طلب جديد</h2><span class="pill">قريب منك</span></div>'+
       '<div class="req">'+
-        '<div class="req-top"><span class="tag">طلب مشوار</span><span class="fare">'+money(req.price)+' <span>نقدي</span></span></div>'+
+        '<div class="req-top"><span class="tag">طلب مشوار</span><span class="fare">'+money(req.price)+'</span></div>'+
         '<div class="legs">'+
           '<div class="leg"><span class="dot a"></span><div><b>'+esc(PICKUP.name)+'</b><small>'+esc(PICKUP.sub)+'</small></div></div>'+
           '<div class="leg"><span class="dot b"></span><div><b>'+esc(req.dest.name)+'</b><small>'+esc(req.dest.sub)+'</small></div></div>'+
@@ -550,7 +648,7 @@ function renderDriver(){
   else if(S.phase==="done"){
     h += '<div class="center"><div class="pill" style="margin-bottom:10px">الرحلة خلصت</div></div>'+
       '<h2>كسبت '+money(S.lastFare)+'</h2>'+
-      '<p class="sub">العميل دفع نقدي · '+esc(S.dest.name)+'</p>'+
+      '<p class="sub">'+(S.pay==="instapay"?"العميل اختار إنستاباي (تجريبي)":"العميل دفع نقدي")+' · '+esc(S.dest.name)+'</p>'+
       '<div class="earn"><div><small>أرباح النهارده</small><b>'+money(S.earnings.today)+'</b></div><div><small>عدد المشاوير</small><b class="num">'+S.earnings.trips+'</b></div></div>'+
       '<div class="btns"><button type="button" class="btn btn-mint" data-act="reset">استنى الطلب الجاي</button></div>'+
       '<p class="note">أرباح وهمية في نموذج أولي — مفيش تحويل فلوس حقيقي.</p>';
@@ -580,7 +678,13 @@ function render(){
 
 /* ---------- place search (OpenStreetMap Nominatim, no key) ---------- */
 var NOMI = "https://nominatim.openstreetmap.org";
-var TANTA_BOX = "30.85,30.88,31.15,30.68";   // left,top,right,bottom around Tanta: biases results, does not block other places
+function searchViewbox(){
+  // bias results to what the map is showing now; places outside it are still allowed
+  try {
+    var b = map.getBounds();
+    return [b.getWest().toFixed(4), b.getNorth().toFixed(4), b.getEast().toFixed(4), b.getSouth().toFixed(4)].join(",");
+  } catch(err){ return "30.85,30.88,31.15,30.68"; }
+}
 var qTimer = null, qAbort = null, qLastAt = 0;
 
 function renderResults(){
@@ -602,7 +706,7 @@ function shortName(x){
   return nm.trim();
 }
 
-function doSearch(q){
+function doSearch(q, retry){
   q = (q||"").trim();
   if(q.length < 3){
     S.search.results = []; S.search.err = false;
@@ -612,7 +716,7 @@ function doSearch(q){
   if(qAbort){ try{ qAbort.abort(); }catch(err){} }
   qAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
   if(!S.search.results.length){ S.search.msg = "بندور على «"+q+"»…"; S.search.err = false; renderResults(); }
-  var url = NOMI + "/search?format=jsonv2&limit=6&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + TANTA_BOX + "&q=" + encodeURIComponent(q);
+  var url = NOMI + "/search?format=jsonv2&limit=6&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
   fetch(url, {headers:{Accept:"application/json"}, signal: qAbort ? qAbort.signal : undefined})
     .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
     .then(function(list){
@@ -621,6 +725,14 @@ function doSearch(q){
         return {name: shortName(x), sub: String(x.display_name||"").slice(0,110), lat: Number(x.lat), lng: Number(x.lon)};
       }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; });
       S.search.err = false;
+      var words = q.split(/\s+/);
+      if(!S.search.results.length && !retry && words.length > 1){
+        /* "ميدان الساعة طنطا" finds nothing, "ميدان الساعة" does: try without the last word */
+        S.search.msg = "بندور…";
+        renderResults();
+        doSearch(words.slice(0, -1).join(" "), true);
+        return;
+      }
       S.search.msg = S.search.results.length ? "" : "مفيش نتايج للاسم ده. جرّب اسم تاني، أو دوس على الخريطة تحدد المكان بنفسك.";
       renderResults();
     })
@@ -669,8 +781,7 @@ document.addEventListener("click", function(e){
   var b = e.target.closest("[data-act]");
   if(!b) return;
   var act = b.getAttribute("data-act");
-  if(act==="dest") pickDest(b.getAttribute("data-id"));
-  else if(act==="option") pickOption(b.getAttribute("data-id"));
+  if(act==="option") pickOption(b.getAttribute("data-id"));
   else if(act==="request") requestRide();
   else if(act==="cancel"){ resetTrip(); S.notice=""; }
   else if(act==="online") toggleOnline();
@@ -685,6 +796,9 @@ document.addEventListener("click", function(e){
     var r = S.search.results[Number(b.getAttribute("data-i"))];
     if(r) setDest({id:"search", name:r.name, sub:r.sub, lat:r.lat, lng:r.lng});
   }
+  else if(act==="geo"){ askGeo(); }
+  else if(act==="pay"){ S.pay = b.getAttribute("data-m")==="instapay" ? "instapay" : "cash"; render(); }
+  else if(act==="redispatch"){ redispatch(); }
   else if(act==="qclear"){
     clearTimeout(qTimer);
     if(qAbort){ try{ qAbort.abort(); }catch(err){} }
@@ -716,9 +830,32 @@ document.addEventListener("keydown", function(e){
   doSearch(e.target.value);
 });
 
+/* ---------- splash ---------- */
+function bootSplash(){
+  var t0 = Date.now(), MIN = 700, MAX = 2600, done = false, mapReady = !map, fontsReady = false;
+  function finish(){
+    if(done) return;
+    done = true;
+    var sp = el("splash");
+    if(!sp) return;
+    sp.classList.add("out");
+    setTimeout(function(){ if(sp.parentNode) sp.parentNode.removeChild(sp); }, 450);
+  }
+  if(map && map.whenReady) map.whenReady(function(){ mapReady = true; });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ fontsReady = true; }, function(){ fontsReady = true; });
+  else fontsReady = true;
+  var poll = setInterval(function(){
+    var t = Date.now() - t0;
+    if(t >= MAX || (t >= MIN && mapReady && fontsReady)){ clearInterval(poll); finish(); }
+  }, 120);
+  setTimeout(function(){ clearInterval(poll); finish(); }, MAX + 120);   // never leave it stuck
+}
+
 /* ---------- boot ---------- */
 initMap();
 render();
+askGeo();
+bootSplash();
 if("serviceWorker" in navigator && location.protocol==="https:"){
   window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
 }
