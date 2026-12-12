@@ -68,6 +68,25 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 .dest b{display:block;font-size:13.5px;font-weight:700}
 .dest small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 
+/* place search */
+.searchbox{display:flex;align-items:center;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:15px;padding:11px 13px;margin-top:12px;transition:.15s}
+.searchbox:focus-within{border-color:var(--mint-dim);box-shadow:0 0 0 3px rgba(46,230,168,.07)}
+.searchbox>.ic{color:var(--muted);flex:0 0 auto;display:grid;place-items:center}
+.searchbox input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-family:inherit;font-size:13.5px;font-weight:600;text-align:right}
+.searchbox input::placeholder{color:var(--muted-2);font-weight:600}
+.searchbox input::-webkit-search-cancel-button{display:none}
+.qres{display:grid;gap:9px;margin-top:10px}
+.qres:empty{display:none}
+.qres .msg{font-size:11.5px;color:var(--muted);line-height:1.7;text-align:center;background:#141b24;border:1px dashed var(--line);border-radius:13px;padding:11px}
+.qres .msg.err{color:var(--rose);border-color:rgba(255,122,122,.35)}
+.qres .res{display:flex;align-items:center;gap:11px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:11px 12px;text-align:right;width:100%;transition:.15s}
+.qres .res:active{transform:scale(.99);border-color:var(--mint-dim)}
+.qres .res .ic{width:32px;height:32px;border-radius:10px;background:#1d2734;color:var(--mint);display:grid;place-items:center;flex:0 0 auto}
+.qres .res .txt{flex:1;min-width:0}
+.qres .res b{display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qres .res small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{font-size:11px;color:var(--muted-2);text-align:center;margin-top:12px;line-height:1.7}
+
 /* ride options */
 .opt{display:flex;align-items:center;gap:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:15px;padding:12px 13px;width:100%;text-align:right;margin-bottom:9px;transition:.15s}
 .opt.on{border-color:var(--mint);background:rgba(46,230,168,.07)}
@@ -167,21 +186,23 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 /* ============================================================
    وَصلة — ride-hailing prototype
    Everything is mock: invented drivers, trips, prices. No accounts,
-   no payments, no API keys, no network calls except map tiles.
+   no payments, no API keys. Network calls: map tiles + OpenStreetMap
+   place search (Nominatim), both free and key-less.
    ============================================================ */
 
 /* ---------- mock places around Tanta ---------- */
 var PICKUP = {lat:30.7920, lng:30.9940, name:"شارع البحر", sub:"أمام كافيه النيل"};
 var DESTS = [
-  {id:"uni",  name:"جامعة طنطا",        sub:"البوابة الرئيسية", lat:30.7958, lng:30.9995, icon:"grad", dist:"3.4 كم"},
-  {id:"hosp", name:"المستشفى الجامعي",   sub:"شارع الجيش",       lat:30.7891, lng:31.0082, icon:"hosp", dist:"4.1 كم"},
-  {id:"mall", name:"طنطا مول",           sub:"ميدان المحطة",     lat:30.7824, lng:31.0056, icon:"mall", dist:"5.2 كم"},
-  {id:"stn",  name:"محطة القطار",        sub:"شارع الجيش",       lat:30.7903, lng:30.9991, icon:"train", dist:"2.6 كم"}
+  {id:"uni",  name:"جامعة طنطا",        sub:"البوابة الرئيسية", lat:30.7958, lng:30.9995, icon:"grad"},
+  {id:"hosp", name:"المستشفى الجامعي",   sub:"شارع الجيش",       lat:30.7891, lng:31.0082, icon:"hosp"},
+  {id:"mall", name:"طنطا مول",           sub:"ميدان المحطة",     lat:30.7824, lng:31.0056, icon:"mall"},
+  {id:"stn",  name:"محطة القطار",        sub:"شارع الجيش",       lat:30.7903, lng:30.9991, icon:"train"}
 ];
+/* prices are mock, but they scale with the real distance of the trip */
 var OPTIONS = [
-  {id:"eco",   name:"اقتصادي", sub:"أرخص سعر · 3 دقايق",  icon:"car", price:28},
-  {id:"comf",  name:"مريح",    sub:"عربية أوسع · 5 دقايق", icon:"car", price:42},
-  {id:"prime", name:"مميز",    sub:"عربية فخمة · 7 دقايق", icon:"car", price:65}
+  {id:"eco",   name:"اقتصادي", sub:"أرخص سعر · 3 دقايق",  icon:"car", base:10, rate:8,  min:15},
+  {id:"comf",  name:"مريح",    sub:"عربية أوسع · 5 دقايق", icon:"car", base:15, rate:11, min:22},
+  {id:"prime", name:"مميز",    sub:"عربية فخمة · 7 دقايق", icon:"car", base:24, rate:17, min:35}
 ];
 var DRIVER = {name:"محمود عبد الله", car:"تويوتا كورولا 2019 · رمادي", plate:"ط ن 4821", rating:"4.9", trips:"1,284 مشوار"};
 var RIDER = {name:"عميل قريب", rating:"4.8"};
@@ -196,7 +217,9 @@ var ICONS = {
   train:'<rect x="6" y="3.5" width="12" height="12" rx="3"/><path d="M6 10.5h12"/><path d="M9.5 19.5l1.4-4M14.5 19.5l-1.4-4"/>',
   grad:'<path d="M3 9.2l9-4 9 4-9 4-9-4Z"/><path d="M7 11.2v3.9c0 1.4 10 1.4 10 0v-3.9"/>',
   flag:'<path d="M6 21V4"/><path d="M6 4.5h9L13.6 8 15 11.5H6"/>',
-  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/>'
+  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.6 4.6"/>',
+  pin:'<path d="M12 21s6.5-6.2 6.5-10.6A6.5 6.5 0 0 0 5.5 10.4C5.5 14.8 12 21 12 21Z"/><circle cx="12" cy="10.3" r="2.3"/>'
 };
 function ico(name, size){
   return '<svg viewBox="0 0 24 24" width="'+(size||18)+'" height="'+(size||18)+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+ICONS[name]+'</svg>';
@@ -207,6 +230,8 @@ var S = {
   role:"rider",
   phase:"idle",          // idle | options | searching | arriving | arrived | intrip | done
   dest:null, option:null,
+  km:0, prices:{},
+  search:{q:"", results:[], msg:"", err:false},
   driverOnline:false,
   request:null,          // {price, dest, id}
   progress:0,            // 0..1 of the current leg
@@ -250,6 +275,7 @@ function initMap(){
   }).addTo(map);
   pickupMarker = L.marker([PICKUP.lat, PICKUP.lng], {icon:L.divIcon({className:"", html:'<div class="dot-pin"></div>', iconSize:[16,16], iconAnchor:[8,8]})}).addTo(map);
   carMarker = L.marker([PICKUP.lat+0.0075, PICKUP.lng-0.0090], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
+  map.on("click", function(e){ mapTap(e.latlng.lat, e.latlng.lng); });
   drawRoute();
 }
 function drawRoute(){
@@ -272,6 +298,21 @@ function money(n){ return Number(n).toLocaleString("en-US") + " ج.م"; }
 function el(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
 function etaLeft(min){ var m = Math.max(0, Math.round(min)); return m + " دقيقة"; }
+function kmBetween(a, b){
+  var R = 6371, toR = Math.PI/180;
+  var dLat = (b.lat-a.lat)*toR, dLng = (b.lng-a.lng)*toR;
+  var la1 = a.lat*toR, la2 = b.lat*toR;
+  var h = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R*Math.asin(Math.min(1, Math.sqrt(h)));
+}
+var ROAD = 1.3;   // mock street distance: straight line x 1.3
+function tripKm(a, b){ return kmBetween(a, b) * ROAD; }
+function kmLabel(km){ return (km < 10 ? km.toFixed(1) : String(Math.round(km))) + " كم"; }
+function pricesFor(km){
+  var out = {};
+  OPTIONS.forEach(function(o){ out[o.id] = Math.max(o.min, Math.round(o.base + o.rate*km)); });
+  return out;
+}
 
 /* ---------- timers ---------- */
 var tickTimer=null, searchTimer=null, autoTimer=null;
@@ -298,12 +339,19 @@ function setRole(r){
   document.querySelectorAll("#roles button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-role")===r); });
   render();
 }
-function pickDest(id){
-  S.dest = DESTS.filter(function(d){ return d.id===id; })[0];
+function setDest(d){
+  if(!d) return;
+  S.dest = d;
   S.option = null;
+  S.km = tripKm(PICKUP, d);
+  S.dest.dist = kmLabel(S.km);
+  S.prices = pricesFor(S.km);
   S.phase = "options";
   drawRoute(); moveCar(0);
   render();
+}
+function pickDest(id){
+  setDest(DESTS.filter(function(d){ return d.id===id; })[0]);
 }
 function pickOption(id){
   S.option = OPTIONS.filter(function(o){ return o.id===id; })[0];
@@ -312,25 +360,22 @@ function pickOption(id){
 function requestRide(){
   if(!S.dest || !S.option) return;
   S.phase = "searching";
-  S.request = {price:S.option.price, dest:S.dest, option:S.option};
+  S.request = {price:S.prices[S.option.id]||0, dest:S.dest, option:S.option};
   S.progress = 0;
   render();
   stopTimers();
-  searchTimer = setTimeout(function(){
-    if(S.phase==="searching") acceptByDriver(true);
-  }, 6000);
+  /* no auto-accept: the ride only moves when the driver taps قبول */
 }
-function acceptByDriver(auto){
+function acceptByDriver(){
   if(!S.request) return;
   stopTimers();
   S.phase = "arriving";
-  S.notice = auto ? "" : "";
+  S.notice = "";
   drawRoute();
   render();
   runLeg(9, function(){
     S.phase = "arrived";
     render();
-    autoTimer = setTimeout(function(){ if(S.phase==="arrived") startTrip(); }, 6000);
   });
 }
 function rejectRequest(){
@@ -339,7 +384,7 @@ function rejectRequest(){
   S.notice = "الطلب اترفض. جرّب تطلب تاني.";
   render();
 }
-function driverArrived(){ stopTimers(); S.phase = "arrived"; render(); autoTimer = setTimeout(function(){ if(S.phase==="arrived") startTrip(); }, 6000); }
+function driverArrived(){ stopTimers(); S.phase = "arrived"; render(); }
 function startTrip(){
   stopTimers();
   S.phase = "intrip"; S.progress = 0;
@@ -398,18 +443,22 @@ function progressBlock(label, minutes){
 function renderRider(){
   var h = protoLine();
   if(S.phase==="idle"){
-    h += '<h2>إلى أين؟</h2><p class="sub">اختار مشوارك من الأماكن اللي تحت، وشوف السعر قبل ما تطلب.</p>';
-    h += '<div class="dests">';
+    h += '<h2>إلى أين؟</h2><p class="sub">اكتب اسم أي مكان، أو دوس على الخريطة تحدد النقطة بنفسك.</p>';
+    h += '<div class="searchbox"><span class="ic">'+ico("search",18)+'</span>'+
+      '<input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="اكتب اسم المكان… مثال: ميدان الساعة" value="'+esc(S.search.q)+'">'+
+      (S.search.q ? '<button type="button" class="pill" data-act="qclear">مسح</button>' : '')+
+      '</div><div class="qres" id="qres"></div>';
+    h += '<div class="sect"><div class="sect-h">أماكن محفوظة</div><div class="dests">';
     DESTS.forEach(function(d){
       h += '<button type="button" class="dest" data-act="dest" data-id="'+d.id+'">'+
         '<span class="ic">'+ico(d.icon,17)+'</span>'+
-        '<span style="flex:1"><b>'+esc(d.name)+'</b><small>'+esc(d.sub)+' · '+esc(d.dist)+'</small></span>'+
+        '<span style="flex:1"><b>'+esc(d.name)+'</b><small>'+esc(d.sub)+' · '+kmLabel(tripKm(PICKUP,d))+'</small></span>'+
         '<span style="color:#5f6c7d">‹</span></button>';
     });
-    h += '</div><p class="note">نموذج أولي: الخريطة حقيقية لكن المشاوير والسواقين والأسعار كلها وهمية.</p>';
+    h += '</div></div><p class="hint">البحث بيستخدم OpenStreetMap. السعر بيتحسب على المسافة، وكل حاجة تانية في التطبيق وهمية.</p>';
   }
   else if(S.phase==="options"){
-    h += '<div class="row"><div><h2>'+esc(S.dest.name)+'</h2><p class="sub">'+esc(S.dest.sub)+' · '+esc(S.dest.dist)+' من '+esc(PICKUP.name)+'</p></div>'+
+    h += '<div class="row"><div style="min-width:0"><h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(S.dest.name)+'</h2><p class="sub">'+kmLabel(S.km)+' من '+esc(PICKUP.name)+'</p></div>'+
       '<button type="button" class="pill" data-act="reset">تغيير</button></div>';
     h += '<div class="sect"><div class="sect-h">اختار العربية</div>';
     OPTIONS.forEach(function(o){
@@ -417,7 +466,7 @@ function renderRider(){
       h += '<button type="button" class="opt'+(on?" on":"")+'" data-act="option" data-id="'+o.id+'">'+
         '<span class="ic">'+ico(o.icon,19)+'</span>'+
         '<span><b>'+esc(o.name)+'</b><small>'+esc(o.sub)+'</small></span>'+
-        '<span class="price">'+money(o.price)+'<span> نقدي</span></span></button>';
+        '<span class="price">'+money(S.prices[o.id]||0)+'<span> نقدي</span></span></button>';
     });
     h += '</div><div class="btns"><button type="button" class="btn btn-mint" data-act="request"'+(S.option?"":" disabled")+'>اطلب مشوار</button></div>';
   }
@@ -425,7 +474,7 @@ function renderRider(){
     h += '<div class="center"><div class="spin"></div><h2>بندور على أقرب سائق</h2>'+
       '<p class="sub">المشوار لـ '+esc(S.dest.name)+' · '+money(S.request.price)+'</p></div>'+
       '<div class="btns"><button type="button" class="btn btn-ghost" data-act="cancel">إلغاء الطلب</button></div>'+
-      '<p class="note">لو حابب تجرب دور السائق: بدّل لـ «سائق» من فوق واستقبل الطلب.</p>';
+      '<p class="note">الطلب مستني لحد ما سائق يقبل. بدّل لـ «سائق» من فوق واستقبل الطلب، أو الغيه من تحت.</p>';
   }
   else if(S.phase==="arriving" || S.phase==="arrived"){
     h += '<div class="row"><h2>'+(S.phase==="arrived"?"السائق وصل":"السائق في الطريق إليك")+'</h2><span class="pill">'+esc(DRIVER.rating)+' ★</span></div>'+
@@ -518,7 +567,99 @@ function renderDriver(){
 
 function render(){
   var body = el("sheet-body");
+  var active = document.activeElement;
+  var typing = active && active.id==="q";
+  var caret = typing ? active.selectionStart : null;
   body.innerHTML = S.role==="rider" ? renderRider() : renderDriver();
+  if(S.role==="rider" && S.phase==="idle") renderResults();
+  if(typing){
+    var q = el("q");
+    if(q){ q.focus(); try{ q.setSelectionRange(caret, caret); }catch(err){} }
+  }
+}
+
+/* ---------- place search (OpenStreetMap Nominatim, no key) ---------- */
+var NOMI = "https://nominatim.openstreetmap.org";
+var TANTA_BOX = "30.85,30.88,31.15,30.68";   // left,top,right,bottom around Tanta: biases results, does not block other places
+var qTimer = null, qAbort = null, qLastAt = 0;
+
+function renderResults(){
+  var box = el("qres");
+  if(!box) return;
+  var s = S.search, h = "";
+  if(s.msg) h += '<div class="msg'+(s.err?" err":"")+'">'+esc(s.msg)+'</div>';
+  s.results.forEach(function(r, i){
+    h += '<button type="button" class="res" data-act="qpick" data-i="'+i+'">'+
+      '<span class="ic">'+ico("pin",16)+'</span>'+
+      '<span class="txt"><b>'+esc(r.name)+'</b><small>'+esc(r.sub)+'</small></span>'+
+      '<span style="color:#5f6c7d">‹</span></button>';
+  });
+  box.innerHTML = h;
+}
+
+function shortName(x){
+  var nm = x.name || (x.display_name||"").split(",")[0] || "";
+  return nm.trim();
+}
+
+function doSearch(q){
+  q = (q||"").trim();
+  if(q.length < 3){
+    S.search.results = []; S.search.err = false;
+    S.search.msg = q.length ? "اكتب ٣ حروف على الأقل." : "";
+    renderResults(); return;
+  }
+  if(qAbort){ try{ qAbort.abort(); }catch(err){} }
+  qAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  if(!S.search.results.length){ S.search.msg = "بندور على «"+q+"»…"; S.search.err = false; renderResults(); }
+  var url = NOMI + "/search?format=jsonv2&limit=6&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + TANTA_BOX + "&q=" + encodeURIComponent(q);
+  fetch(url, {headers:{Accept:"application/json"}, signal: qAbort ? qAbort.signal : undefined})
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(list){
+      if(!Array.isArray(list)) throw new Error("bad payload");
+      S.search.results = list.map(function(x){
+        return {name: shortName(x), sub: String(x.display_name||"").slice(0,110), lat: Number(x.lat), lng: Number(x.lon)};
+      }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; });
+      S.search.err = false;
+      S.search.msg = S.search.results.length ? "" : "مفيش نتايج للاسم ده. جرّب اسم تاني، أو دوس على الخريطة تحدد المكان بنفسك.";
+      renderResults();
+    })
+    .catch(function(err){
+      if(err && err.name === "AbortError") return;
+      S.search.results = [];
+      S.search.err = true;
+      S.search.msg = "مش قادر أوصل لخدمة البحث دلوقتي. جرّب تاني بعد لحظة، أو دوس على الخريطة تحدد المكان بنفسك.";
+      renderResults();
+    });
+}
+
+function queueSearch(q){
+  clearTimeout(qTimer);
+  var wait = Math.max(0, 1100 - (Date.now() - qLastAt));
+  qTimer = setTimeout(function(){ qLastAt = Date.now(); doSearch(q); }, Math.max(600, wait));
+}
+
+function mapTap(lat, lng){
+  if(S.role !== "rider") return;
+  if(S.phase !== "idle" && S.phase !== "options") return;
+  setDest({id:"map", name:"نقطة على الخريطة", sub:"الموقع اللي اخترته", lat:lat, lng:lng});
+  reverseName(lat, lng);
+}
+
+function reverseName(lat, lng){
+  var url = NOMI + "/reverse?format=jsonv2&accept-language=ar&addressdetails=1&zoom=18&lat=" + lat + "&lon=" + lng;
+  fetch(url, {headers:{Accept:"application/json"}})
+    .then(function(r){ return r.json(); })
+    .then(function(x){
+      if(!x || !S.dest || S.dest.id !== "map") return;
+      var nm = shortName(x);
+      if(nm){
+        S.dest.name = nm;
+        S.dest.sub = String(x.display_name||"الموقع اللي اخترته").slice(0,110);
+        if(S.phase === "options") render();
+      }
+    })
+    .catch(function(){});
 }
 
 /* ---------- events ---------- */
@@ -533,13 +674,46 @@ document.addEventListener("click", function(e){
   else if(act==="request") requestRide();
   else if(act==="cancel"){ resetTrip(); S.notice=""; }
   else if(act==="online") toggleOnline();
-  else if(act==="accept"){ if(S.phase==="searching") acceptByDriver(false); }
+  else if(act==="accept"){ if(S.phase==="searching") acceptByDriver(); }
   else if(act==="reject") rejectRequest();
   else if(act==="arrived") driverArrived();
   else if(act==="start") startTrip();
   else if(act==="finish") finishTrip();
   else if(act==="reset"){ var keep = S.earnings; resetTrip(); S.earnings = keep; S.role = (S.role==="driver")?"driver":"rider"; render(); }
   else if(act==="rate") rate(Number(b.getAttribute("data-n")));
+  else if(act==="qpick"){
+    var r = S.search.results[Number(b.getAttribute("data-i"))];
+    if(r) setDest({id:"search", name:r.name, sub:r.sub, lat:r.lat, lng:r.lng});
+  }
+  else if(act==="qclear"){
+    clearTimeout(qTimer);
+    if(qAbort){ try{ qAbort.abort(); }catch(err){} }
+    S.search = {q:"", results:[], msg:"", err:false};
+    render();
+    var box = el("q");
+    if(box) box.focus();
+  }
+});
+
+document.addEventListener("input", function(e){
+  if(!e.target || e.target.id !== "q") return;
+  S.search.q = e.target.value;
+  var q = S.search.q.trim();
+  if(q.length < 3){
+    S.search.results = []; S.search.err = false;
+    S.search.msg = q.length ? "اكتب ٣ حروف على الأقل." : "";
+    renderResults(); return;
+  }
+  if(!S.search.results.length){ S.search.msg = "بندور…"; S.search.err = false; renderResults(); }
+  queueSearch(S.search.q);
+});
+
+document.addEventListener("keydown", function(e){
+  if(!e.target || e.target.id !== "q" || e.key !== "Enter") return;
+  e.preventDefault();
+  clearTimeout(qTimer);
+  qLastAt = Date.now();
+  doSearch(e.target.value);
 });
 
 /* ---------- boot ---------- */
