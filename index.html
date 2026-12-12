@@ -318,10 +318,9 @@ function initMap(){
     maxZoom:18, noWrap:true, bounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]],
     attribution:'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
   }).addTo(map);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
-    maxZoom:19, minZoom:6, noWrap:true, subdomains:"abcd",
-    bounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]],
-    attribution:'&copy; OpenStreetMap contributors &copy; CARTO'
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom:19, minZoom:6, noWrap:true,
+    bounds:[[EGY.minLat, EGY.minLng],[EGY.maxLat, EGY.maxLng]]
   }).addTo(map);
   pickupMarker = L.marker([PICKUP.lat, PICKUP.lng], {icon:L.divIcon({className:"", html:'<div class="dot-pin"></div>', iconSize:[16,16], iconAnchor:[8,8]})}).addTo(map);
   carMarker = L.marker([PICKUP.driverStart.lat, PICKUP.driverStart.lng], {icon:L.divIcon({className:"", html:'<div class="car-pin">'+ico("carBig",20)+'</div>', iconSize:[38,38], iconAnchor:[19,19]})}).addTo(map);
