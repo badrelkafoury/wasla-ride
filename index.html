@@ -695,7 +695,7 @@ function renderResults(){
   s.results.forEach(function(r, i){
     h += '<button type="button" class="res" data-act="qpick" data-i="'+i+'">'+
       '<span class="ic">'+ico("pin",16)+'</span>'+
-      '<span class="txt"><b>'+esc(r.name)+'</b><small>'+esc(r.sub)+'</small></span>'+
+      '<span class="txt"><b>'+esc(r.name)+'</b><small>'+esc(r.sub)+' · '+kmLabel(r.km)+'</small></span>'+
       '<span style="color:#5f6c7d">‹</span></button>';
   });
   box.innerHTML = h;
@@ -722,8 +722,10 @@ function doSearch(q, retry){
     .then(function(list){
       if(!Array.isArray(list)) throw new Error("bad payload");
       S.search.results = list.map(function(x){
-        return {name: shortName(x), sub: String(x.display_name||"").slice(0,110), lat: Number(x.lat), lng: Number(x.lon)};
-      }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; });
+        var la = Number(x.lat), lo = Number(x.lon);
+        return {name: shortName(x), sub: String(x.display_name||"").slice(0,110), lat: la, lng: lo, km: tripKm(PICKUP, {lat:la, lng:lo})};
+      }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; })
+        .sort(function(a, b){ return a.km - b.km; });
       S.search.err = false;
       var words = q.split(/\s+/);
       if(!S.search.results.length && !retry && words.length > 1){
