@@ -363,7 +363,7 @@ function reverseInto(lat, lng, zoom){
       var full = String(x.display_name||"");
       S.dest.addr = addr || full || "مفيش عنوان تفصيلي هنا";
       S.dest.full = full || S.dest.addr;
-      S.dest.name = shortName(x) || addr.split(" · ")[0] || "موقع على الخريطة";
+      S.dest.name = displayName(x, S.dest.addr);
       S.dest.coords = coordText(lat, lng);
       render();
     })
@@ -796,6 +796,17 @@ function addrLine(a){
 }
 function coordText(lat, lng){ return Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5); }
 
+function displayName(x, addr){
+  var nm = String((x && x.name) || "").trim();
+  if(/^[0-9\s\-\/]+$/.test(nm)) nm = "";
+  if(!nm && x && x.address){
+    var a = x.address;
+    nm = a.road || a.pedestrian || a.neighbourhood || a.suburb || a.city || a.town || a.village || "";
+  }
+  if(!nm) nm = String(addr||"").split(" · ")[0] || "موقع على الخريطة";
+  return nm;
+}
+
 function shortName(x){
   var nm = x.name || (x.display_name||"").split(",")[0] || "";
   return nm.trim();
@@ -821,7 +832,7 @@ function doSearch(q, retry){
         var addr = addrLine(x.address);
         var full = String(x.display_name||"").slice(0,160);
         return {
-          name: shortName(x) || addr.split(" · ")[0] || "مكان",
+          name: displayName(x, addr),
           addr: addr || full,
           full: full,
           coords: coordText(la, lo),
@@ -900,7 +911,7 @@ document.addEventListener("click", function(e){
   else if(act==="rate") rate(Number(b.getAttribute("data-n")));
   else if(act==="qpick"){
     var r = S.search.results[Number(b.getAttribute("data-i"))];
-    if(r) setDest({id:"search", name:r.name, sub:r.sub, lat:r.lat, lng:r.lng});
+    if(r) setDest({id:"search", name:r.name, addr:r.addr, sub:r.full || r.addr, coords:r.coords, lat:r.lat, lng:r.lng});
   }
   else if(act==="geo"){ askGeo(); }
   else if(act==="pay"){ S.pay = b.getAttribute("data-m")==="instapay" ? "instapay" : "cash"; render(); }
