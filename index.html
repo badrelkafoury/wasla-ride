@@ -775,11 +775,15 @@ function render(){
 
 /* ---------- place search (OpenStreetMap Nominatim, no key) ---------- */
 var NOMI = "https://nominatim.openstreetmap.org";
-function searchViewbox(){
-  // bias results to what the map is showing now; places outside it are still allowed
+function searchViewbox(pad){
+  // the box the search leans on: the current map view, widened a little so the
+  // whole city counts as local rather than just the few streets on screen
+  pad = pad || 0;
   try {
     var b = map.getBounds();
-    return [b.getWest().toFixed(4), b.getNorth().toFixed(4), b.getEast().toFixed(4), b.getSouth().toFixed(4)].join(",");
+    var w = Math.max(0.02, b.getWest() - pad), e = Math.min(EGY.maxLng, b.getEast() + pad);
+    var so = Math.max(EGY.minLat, b.getSouth() - pad), n = Math.min(EGY.maxLat, b.getNorth() + pad);
+    return [w.toFixed(4), n.toFixed(4), e.toFixed(4), so.toFixed(4)].join(",");
   } catch(err){ return "30.85,30.88,31.15,30.68"; }
 }
 var qTimer = null, qAbort = null, qLastAt = 0;
@@ -843,7 +847,7 @@ function doSearch(q, retry){
   if(qAbort){ try{ qAbort.abort(); }catch(err){} }
   qAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
   if(!S.search.results.length){ S.search.msg = "بندور على «"+q+"»…"; S.search.err = false; renderResults(); }
-  var url = NOMI + "/search?format=jsonv2&limit=10&accept-language=ar&addressdetails=1&dedupe=1&countrycodes=eg&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
+  var url = NOMI + "/search?format=jsonv2&limit=20&accept-language=ar&addressdetails=1&dedupe=1&countrycodes=eg&bounded=" + (retry ? "0" : "1") + "&viewbox=" + searchViewbox(retry ? 0 : 0.12) + "&q=" + encodeURIComponent(q);
   fetch(url, {headers:{Accept:"application/json"}, signal: qAbort ? qAbort.signal : undefined})
     .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
     .then(function(list){
@@ -863,14 +867,24 @@ function doSearch(q, retry){
           km: tripKm(PICKUP, {lat:la, lng:lo})
         };
       }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; })
+        .filter(function(x, i, arr){
+          return arr.findIndex(function(y){ return y.name === x.name && y.addr === x.addr; }) === i;
+        })
         .sort(function(a, b){ return a.km - b.km; });
       S.search.err = false;
       var words = q.split(/\s+/);
-      if(!S.search.results.length && !retry && words.length > 1){
+      if(!S.search.results.length && !retry){
+        /* nothing inside the map area: search the whole country next */
+        S.search.msg = "بندور في مصر كلها…";
+        renderResults();
+        doSearch(q, true);
+        return;
+      }
+      if(!S.search.results.length && retry === 1 && words.length > 1){
         /* "ميدان الساعة طنطا" finds nothing, "ميدان الساعة" does: try without the last word */
         S.search.msg = "بندور…";
         renderResults();
-        doSearch(words.slice(0, -1).join(" "), true);
+        doSearch(words.slice(0, -1).join(" "), 2);
         return;
       }
       if(!S.search.results.length && !S.search.photon){
