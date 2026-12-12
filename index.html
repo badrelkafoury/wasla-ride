@@ -95,6 +95,10 @@ h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
 .qres .res .txt{flex:1;min-width:0}
 .qres .res b{display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qres .res small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qres .res .coord{display:block;font-size:9.5px;color:var(--muted-2);margin-top:3px;font-family:ui-monospace,monospace;direction:ltr;text-align:right}
+.addr{font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:6px}
+.addr .coord{display:block;font-size:9.5px;color:var(--muted-2);margin-top:3px;font-family:ui-monospace,monospace;direction:ltr;text-align:right}
+.draghint{font-size:10.5px;color:var(--mint);margin-top:8px;text-align:center}
 .hint{font-size:11px;color:var(--muted-2);text-align:center;margin-top:12px;line-height:1.7}
 .pickup{display:flex;align-items:center;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:11px}
 .pickup .ic{width:30px;height:30px;border-radius:10px;background:#1d2734;color:var(--mint);display:grid;place-items:center;flex:0 0 auto}
@@ -308,14 +312,62 @@ function initMap(){
   map.on("click", function(e){ mapTap(e.latlng.lat, e.latlng.lng); });
   drawRoute();
 }
-function drawRoute(){
+function drawRoute(fit){
   if(routeLine){ map.removeLayer(routeLine); routeLine = null; }
-  if(destMarker){ map.removeLayer(destMarker); destMarker = null; }
-  if(!S.dest) return;
+  if(!S.dest){
+    if(destMarker){ map.removeLayer(destMarker); destMarker = null; }
+    return;
+  }
   var pts = legPoints().map(function(p){ return [p.lat, p.lng]; });
   routeLine = L.polyline(pts, {color:"#2ee6a8", weight:4, opacity:.75, lineCap:"round"}).addTo(map);
-  destMarker = L.marker([S.dest.lat, S.dest.lng], {icon:L.divIcon({className:"", html:'<div class="flag-pin">'+ico("flag",17)+'</div>', iconSize:[34,34], iconAnchor:[17,17]})}).addTo(map);
-  map.fitBounds(L.latLngBounds(pts).pad(.35), {animate:true});
+  if(destMarker){
+    destMarker.setLatLng([S.dest.lat, S.dest.lng]);
+  } else {
+    destMarker = L.marker([S.dest.lat, S.dest.lng], {
+      draggable: true,
+      icon: L.divIcon({className:"", html:'<div class="flag-pin">'+ico("flag",17)+'</div>', iconSize:[34,34], iconAnchor:[17,17]})
+    }).addTo(map);
+    destMarker.on("dragstart", function(){ S.pinDragging = true; });
+    destMarker.on("drag", function(){ pinMoved(false); });
+    destMarker.on("dragend", function(){ S.pinDragging = false; pinMoved(true); });
+  }
+  if(fit !== false) map.fitBounds(L.latLngBounds(pts).pad(.35), {animate:true});
+}
+
+/* the pin moved: recompute distance/price now, refine the address from OSM */
+function pinMoved(final){
+  if(!destMarker) return;
+  var ll = destMarker.getLatLng();
+  S.dest.lat = ll.lat; S.dest.lng = ll.lng;
+  S.dest.coords = coordText(ll.lat, ll.lng);
+  S.km = tripKm(PICKUP, S.dest);
+  S.dest.dist = kmLabel(S.km);
+  S.prices = pricesFor(S.km);
+  if(S.phase !== "options" && S.phase !== "idle"){ S.phase = "options"; }
+  drawRoute(false);
+  render();
+  var now = Date.now();
+  if(final || now - (S.lastReverseAt || 0) > 1200){
+    S.lastReverseAt = now;
+    reverseInto(ll.lat, ll.lng, 18);
+  }
+}
+
+function reverseInto(lat, lng, zoom){
+  var url = NOMI + "/reverse?format=jsonv2&accept-language=ar&addressdetails=1&zoom=" + (zoom||18) + "&lat=" + lat + "&lon=" + lng;
+  fetch(url, {headers:{Accept:"application/json"}})
+    .then(function(r){ return r.json(); })
+    .then(function(x){
+      if(!x || !S.dest) return;
+      var addr = addrLine(x.address);
+      var full = String(x.display_name||"");
+      S.dest.addr = addr || full || "مفيش عنوان تفصيلي هنا";
+      S.dest.full = full || S.dest.addr;
+      S.dest.name = shortName(x) || addr.split(" · ")[0] || "موقع على الخريطة";
+      S.dest.coords = coordText(lat, lng);
+      render();
+    })
+    .catch(function(){});
 }
 function moveCar(t){
   if(!S.dest) return;
@@ -421,6 +473,7 @@ function pickupReverseName(lat, lng){
 function setDest(d){
   if(!d) return;
   S.dest = d;
+  S.dest.coords = d.coords || coordText(d.lat, d.lng);
   S.option = null;
   S.km = tripKm(PICKUP, d);
   S.dest.dist = kmLabel(S.km);
@@ -474,7 +527,13 @@ function startTrip(){
   S.phase = "intrip"; S.progress = 0;
   drawRoute(); moveCar(0);
   render();
-  runLeg(12, function(){ finishTrip(); });
+  runLeg(12, function(){
+    /* at the destination: wait for the driver to close the trip, never close it here */
+    S.phase = "atdest";
+    S.progress = 1;
+    moveCar(1);
+    render();
+  });
 }
 function finishTrip(){
   stopTimers();
@@ -540,7 +599,9 @@ function renderRider(){
   }
   else if(S.phase==="options"){
     h += '<div class="row"><div style="min-width:0"><h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(S.dest.name)+'</h2><p class="sub">'+kmLabel(S.km)+' من '+esc(PICKUP.name)+'</p></div>'+
-      '<button type="button" class="pill" data-act="reset">تغيير</button></div>';
+      '<button type="button" class="pill" data-act="reset">تغيير</button></div>'+
+      '<div class="addr">'+esc(S.dest.addr || S.dest.sub || "")+(S.dest.coords ? '<span class="coord">'+esc(S.dest.coords)+'</span>' : '')+'</div>'+
+      '<div class="draghint">اسحب الدبوس على الخريطة لو عايز تعدّل النقطة بدقة</div>';
     h += '<div class="sect"><div class="sect-h">اختار العربية</div>';
     OPTIONS.forEach(function(o){
       var on = S.option && S.option.id===o.id;
@@ -571,6 +632,14 @@ function renderRider(){
       driverCard()+
       '<div class="sect">'+progressBlock("فاضل على الوصول", 8)+'</div>'+
       '<p class="note">السعر نهائي ومفيش دفع في النموذج الأولي — الحساب وهمي.</p>';
+  }
+  else if(S.phase==="atdest"){
+    h += '<div class="center"><div class="pill" style="margin-bottom:10px">وصلت الوجهة</div></div>'+
+      '<h2>السائق وصل بـ '+esc(S.dest.name)+'</h2>'+
+      '<p class="sub" style="text-align:center">السائق بيقفل المشوار من عنده. استنى لحظة وهتلاقي الفاتورة وطريقة الدفع هنا.</p>'+
+      driverCard()+
+      '<div class="sect">'+progressBlock("المشوار خلص، مستنيين تأكيد السائق", 0)+'</div>'+
+      '<p class="note">الحساب مش بيظهر غير لما السائق يضغط «إنهاء الرحلة».</p>';
   }
   else if(S.phase==="done"){
     h += '<div class="center"><div class="pill" style="margin-bottom:10px">وصلت بأمان</div></div>'+
@@ -643,6 +712,13 @@ function renderDriver(){
     h += '<div class="row"><h2>في الرحلة</h2><span class="pill">'+money(S.request.price)+'</span></div>'+
       '<p class="sub">رايح لـ '+esc(S.dest.name)+'</p>'+
       '<div class="sect">'+progressBlock("فاضل على الوصول", 8)+'</div>'+
+      '<p class="note">لما توصل الوجهة هتقفل المشوار بنفسك.</p>';
+  }
+  else if(S.phase==="atdest"){
+    h += '<div class="center"><div class="pill" style="margin-bottom:10px">وصلت الوجهة</div></div>'+
+      '<h2>'+esc(S.dest.name)+'</h2>'+
+      '<p class="sub" style="text-align:center">المشوار خلص. اقفل الرحلة عشان الراكب يشوف الفاتورة.</p>'+
+      '<div class="earn"><div><small>قيمة المشوار</small><b>'+money(S.request.price)+'</b></div><div><small>الحالة</small><b class="num">مستني تأكيدك</b></div></div>'+
       '<div class="btns"><button type="button" class="btn btn-mint" data-act="finish">إنهاء الرحلة</button></div>';
   }
   else if(S.phase==="done"){
@@ -695,11 +771,30 @@ function renderResults(){
   s.results.forEach(function(r, i){
     h += '<button type="button" class="res" data-act="qpick" data-i="'+i+'">'+
       '<span class="ic">'+ico("pin",16)+'</span>'+
-      '<span class="txt"><b>'+esc(r.name)+'</b><small>'+esc(r.sub)+' · '+kmLabel(r.km)+'</small></span>'+
+      '<span class="txt"><b>'+esc(r.name)+'</b><small>'+esc(r.addr)+' · '+kmLabel(r.km)+'</small><span class="coord">'+esc(r.coords)+'</span></span>'+
       '<span style="color:#5f6c7d">‹</span></button>';
   });
   box.innerHTML = h;
 }
+
+function addrParts(a){
+  if(!a) return [];
+  var out = [], seen = {};
+  function push(v){ v = (v||"").trim(); if(v && !seen[v]){ seen[v] = 1; out.push(v); } }
+  push(a.house_number ? (a.road||a.street||a.pedestrian||a.footway) : null);
+  push(a.road || a.street || a.pedestrian || a.footway || a.residential);
+  push(a.neighbourhood || a.quarter || a.suburb || a.hamlet || a.city_district);
+  push(a.city || a.town || a.village || a.municipality);
+  push(a.county || a.state_district);
+  push(a.state);
+  push(a.postcode);
+  return out;
+}
+function addrLine(a){
+  var parts = addrParts(a);
+  return parts.length ? parts.join(" · ") : "";
+}
+function coordText(lat, lng){ return Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5); }
 
 function shortName(x){
   var nm = x.name || (x.display_name||"").split(",")[0] || "";
@@ -716,14 +811,23 @@ function doSearch(q, retry){
   if(qAbort){ try{ qAbort.abort(); }catch(err){} }
   qAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
   if(!S.search.results.length){ S.search.msg = "بندور على «"+q+"»…"; S.search.err = false; renderResults(); }
-  var url = NOMI + "/search?format=jsonv2&limit=6&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
+  var url = NOMI + "/search?format=jsonv2&limit=10&accept-language=ar&addressdetails=1&dedupe=1&viewbox=" + searchViewbox() + "&q=" + encodeURIComponent(q);
   fetch(url, {headers:{Accept:"application/json"}, signal: qAbort ? qAbort.signal : undefined})
     .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
     .then(function(list){
       if(!Array.isArray(list)) throw new Error("bad payload");
       S.search.results = list.map(function(x){
         var la = Number(x.lat), lo = Number(x.lon);
-        return {name: shortName(x), sub: String(x.display_name||"").slice(0,110), lat: la, lng: lo, km: tripKm(PICKUP, {lat:la, lng:lo})};
+        var addr = addrLine(x.address);
+        var full = String(x.display_name||"").slice(0,160);
+        return {
+          name: shortName(x) || addr.split(" · ")[0] || "مكان",
+          addr: addr || full,
+          full: full,
+          coords: coordText(la, lo),
+          lat: la, lng: lo,
+          km: tripKm(PICKUP, {lat:la, lng:lo})
+        };
       }).filter(function(x){ return isFinite(x.lat) && isFinite(x.lng) && x.name; })
         .sort(function(a, b){ return a.km - b.km; });
       S.search.err = false;
@@ -756,8 +860,8 @@ function queueSearch(q){
 function mapTap(lat, lng){
   if(S.role !== "rider") return;
   if(S.phase !== "idle" && S.phase !== "options") return;
-  setDest({id:"map", name:"نقطة على الخريطة", sub:"الموقع اللي اخترته", lat:lat, lng:lng});
-  reverseName(lat, lng);
+  setDest({id:"map", name:"بنحدد العنوان…", addr:"بنحدد العنوان…", coords:coordText(lat,lng), lat:lat, lng:lng});
+  reverseInto(lat, lng, 18);
 }
 
 function reverseName(lat, lng){
